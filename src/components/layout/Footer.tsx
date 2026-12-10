@@ -1,0 +1,49 @@
+import { useEffect, useState } from 'react';
+import { Eye, Github, Mail, ShieldCheck } from 'lucide-react';
+import { APP } from '@/config/app';
+import { useAppStore } from '@/store/useAppStore';
+import { cachedVisitCount, fetchVisitCount } from '@/services/visits/abacus';
+
+let visitPromise: Promise<number | null> | null = null;
+
+export function Footer() {
+  const [visits, setVisits] = useState<number | null>(cachedVisitCount());
+  const setView = useAppStore(s => s.setView);
+
+  useEffect(() => {
+    if (!visitPromise) visitPromise = fetchVisitCount();
+    void visitPromise.then(count => {
+      if (count !== null) setVisits(count);
+    });
+  }, []);
+
+  return (
+    <footer className="mt-auto border-t border-cockpit-700/50 px-4 py-5 md:px-8">
+      <div className="flex flex-col gap-3 text-[11px] text-slate-600 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="font-medium text-slate-500">
+            © {new Date().getFullYear()} {APP.developer} · {APP.name}
+          </span>
+          <a className="inline-flex items-center gap-1 hover:text-slate-400" href={`mailto:${APP.email}`}>
+            <Mail size={11} /> {APP.email}
+          </a>
+          <a className="inline-flex items-center gap-1 hover:text-slate-400" href={APP.website} target="_blank" rel="noreferrer">
+            <Github size={11} /> github.io
+          </a>
+          {visits !== null ? (
+            <span className="inline-flex items-center gap-1" title="Visitas anónimas (Abacus)">
+              <Eye size={11} /> {visits.toLocaleString()}
+            </span>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <button onClick={() => setView('legal')} className="inline-flex items-center gap-1 hover:text-slate-400">
+            <ShieldCheck size={11} /> Privacidad y cookies
+          </button>
+          <span className="hidden text-slate-700 sm:inline">·</span>
+          <span>Datos 100% locales · sin cuentas</span>
+        </div>
+      </div>
+    </footer>
+  );
+}

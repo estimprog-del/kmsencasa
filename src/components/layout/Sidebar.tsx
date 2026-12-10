@@ -1,0 +1,81 @@
+import { NavLink } from '@/components/ui/NavLink';
+import {
+  LayoutDashboard,
+  Map,
+  Dumbbell,
+  History,
+  Trophy,
+  User,
+  Settings,
+  Bike,
+  Radio,
+  CircleHelp,
+} from 'lucide-react';
+import { useAppStore } from '@/store/useAppStore';
+import { useSensorStore } from '@/store/useSensorStore';
+import { APP } from '@/config/app';
+import { cn } from '@/lib/utils';
+import type { AppView } from '@/types';
+
+const NAV: Array<{ view: AppView; label: string; icon: typeof LayoutDashboard }> = [
+  { view: 'dashboard', label: 'Inicio', icon: LayoutDashboard },
+  { view: 'routes', label: 'Rutas', icon: Map },
+  { view: 'workouts', label: 'Entrenamientos', icon: Dumbbell },
+  { view: 'history', label: 'Historial', icon: History },
+  { view: 'achievements', label: 'Logros', icon: Trophy },
+  { view: 'profile', label: 'Perfil', icon: User },
+  { view: 'settings', label: 'Ajustes', icon: Settings },
+  { view: 'help', label: 'Ayuda', icon: CircleHelp },
+];
+
+export function Sidebar() {
+  const view = useAppStore(s => s.view);
+  const setView = useAppStore(s => s.setView);
+  const openModal = useAppStore(s => s.openModal);
+  const connected = useSensorStore(s => Object.values(s.statuses).filter(x => x.connected).length);
+  return (
+    <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-cockpit-700/60 bg-cockpit-900/60 px-3 py-5 backdrop-blur md:flex">
+      <button onClick={() => setView('dashboard')} className="mb-7 flex items-center gap-3 px-2 text-left">
+        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/10 text-accent ring-1 ring-accent/30">
+          <Bike size={22} />
+        </span>
+        <span>
+          <span className="block text-base font-bold tracking-tight text-white">{APP.name}</span>
+          <span className="block text-[10px] font-medium uppercase tracking-[0.18em] text-slate-500">Indoor cycling</span>
+        </span>
+      </button>
+
+      <nav className="flex-1 space-y-1">
+        {NAV.map(({ view: v, label, icon: Icon }) => (
+          <NavLink key={v} active={view === v} onClick={() => setView(v)}>
+            <Icon size={18} className={cn(view === v ? 'text-accent' : 'text-slate-500')} />
+            <span>{label}</span>
+          </NavLink>
+        ))}
+      </nav>
+
+      <button
+        onClick={() => openModal('sensors')}
+        className="mt-4 flex items-center gap-3 rounded-xl border border-cockpit-700/70 bg-cockpit-850 px-3 py-2.5 text-left transition-colors hover:border-accent/40"
+      >
+        <Radio size={17} className={connected ? 'text-emerald-400' : 'text-slate-500'} />
+        <span className="flex-1">
+          <span className="block text-xs font-medium text-slate-300">Sensores</span>
+          <span className="block text-[10px] text-slate-500">
+            {connected ? `${connected} conectado${connected === 1 ? '' : 's'}` : 'Ninguno conectado'}
+          </span>
+        </span>
+        <span className={cn('h-2 w-2 rounded-full', connected ? 'bg-emerald-400' : 'bg-slate-600')} />
+      </button>
+
+      <div className="mt-4 px-2 text-[10px] leading-relaxed text-slate-600">
+        <div>v{APP.version} · {APP.developer}</div>
+        <div>
+          <a className="hover:text-slate-400" href={APP.website} target="_blank" rel="noreferrer">
+            github.io
+          </a>
+        </div>
+      </div>
+    </aside>
+  );
+}

@@ -1,0 +1,111 @@
+# KmsEnCasa 🚴
+
+Simulador y controlador de rodillos interactivos de ciclismo, 100 % en el navegador. Desarrollado por **estimprog**.
+
+- **App:** KmsEnCasa
+- **Autor:** estimprog
+- **Contacto:** estimprog@gmail.com
+- **Web:** https://github.io
+
+## Características
+
+- **Web Bluetooth (BLE)**: rodillo FTMS (ERG, simulación con pendiente/Crr/CdA y resistencia manual), pulsómetro, potenciómetro externo con **PowerMatch**, sensor de cadencia y mandos Zwift Click/Play con asistente de mapeo de botones.
+- **Rutas GPX / FIT / TCX** con importación por arrastre, mapa Leaflet, perfil de altitud en Canvas, vista previa de los próximos 1.000 m y **fantasma personal** con mejores tiempos.
+- **Entrenamientos estructurados**: constructor por bloques, 6 entrenamientos oficiales, control ERG, cuenta atrás sonora y avisos de voz en español/inglés.
+- **Marchas virtuales** configurables (1×24 estilo Zwift Cog por defecto) con desarrollos plato/piñón y rueda.
+- **HUD completo**: potencia, media, NP, cadencia, pulso con zona, velocidad, distancia, tiempo, marcha, pendiente y W/kg. Sin anuncios.
+- **Gamificación local**: logros, historial, resumen post-sesión y exportación **TCX/FIT** para Strava/Garmin.
+- **Backups cifrados** AES-256-GCM + PBKDF2 (Web Crypto), locales (`.kmscasa`) o en **Google Drive** (opcional, scope `drive.file`).
+- **Privacidad**: RGPD/LSSI-CE, consentimiento de cookies, AdSense sólo con consentimiento y fuera de las sesiones, contador anónimo de visitas.
+- **Diseño adaptativo**: de 320 px a televisores 4K, con escala de interfaz configurable y HUD de alto contraste.
+- **Compatibilidad transparente**: detecta navegador, sistema y APIs disponibles, muestra un informe con porcentaje de compatibilidad y recomendaciones.
+- **Ayuda integrada**: pantalla de ayuda completa y botones `?` contextuales en las secciones principales.
+- **Rutas incluidas**: 11 GPX reales en `public/rutas/` (puertos, gran fondos, vueltas) importables con un clic.
+
+## Stack
+
+React 18 · TypeScript · Vite · Tailwind CSS · Zustand · IndexedDB (`idb`) · Leaflet · Recharts · Lucide · `fit-file-parser`.
+
+## Desarrollo
+
+Requiere Node 20+.
+
+```bash
+npm install
+npm run dev      # http://localhost:5173
+npm run build    # tsc --noEmit + vite build -> dist/
+npm run preview
+npm run typecheck
+npm run smoke    # smoke test del codificador FIT, cifrado, física y rutas
+```
+
+## Despliegue en GitHub Pages
+
+El proyecto ya está preparado:
+
+- `vite.config.ts` usa `base: './'` (rutas relativas).
+- Navegación por hash (`#/ruta`, `#/workouts`…), sin necesidad de `404.html`.
+- Workflow incluido en `.github/workflows/deploy.yml`.
+
+Pasos:
+
+1. Sube el repositorio a GitHub.
+2. En **Settings → Pages**, elige **GitHub Actions** como origen.
+3. Haz push a `main`: el workflow compila y publica `dist/`.
+
+También puedes publicar manualmente con `npm run build` y subir `dist/` a cualquier hosting estático.
+
+## Hardware y navegador
+
+Web Bluetooth sólo está disponible en algunos navegadores y siempre con **HTTPS** o `localhost`:
+
+| Plataforma | Navegador | Web Bluetooth |
+| --- | --- | --- |
+| Android | Chrome / Edge / Samsung Internet | ✅ |
+| Windows | Chrome / Edge | ✅ |
+| macOS | Chrome / Edge | ✅ |
+| macOS | Safari | ❌ (modo demo) |
+| iOS / iPadOS | Safari / Chrome (WebKit) | ❌ (modo demo) |
+| iOS / iPadOS | Bluefy / WebBLE | ⚠️ según versión |
+| Linux | Chrome / Chromium (BlueZ) | ✅ |
+| Smart TV | Navegadores de TV | ❌ (úsala como pantalla) |
+
+- En la app, la pantalla **Ayuda** muestra el diagnóstico real de tu navegador con un porcentaje de compatibilidad y qué funciones están disponibles.
+- Los sensores se eligen con el selector del navegador; la app pide los servicios FTMS/HR/CPS/CSC y los servicios propietarios de Zwift.
+- Sin sensores puedes probar la app: se muestra una potencia simulada en la sesión (indicada en el HUD).
+- El control del rodillo envía comandos reales: empieza suave y usa la pausa si lo necesitas.
+- En televisores, usa la escala de interfaz (Ajustes → General) o el zoom del navegador.
+
+## Configuración opcional
+
+- **Google Drive**: crea un Client ID de OAuth en Google Cloud, activa la Drive API y añade tu origen a los orígenes autorizados. Guía paso a paso dentro de la app (Ajustes → Datos y backup → Cómo configurarlo).
+- **AdSense**: introduce `data-ad-client` y `data-ad-slot` en Ajustes → Privacidad y anuncios, o edita `src/config/ads.ts`. Sin IDs se muestra un contenedor discreto.
+- **Contador de visitas**: Abacus (`https://abacus.jasoncameron.dev`). Si la API no responde, el pie simplemente no muestra el contador.
+- **Ventilador inteligente**: webhook HTTPS (Home Assistant, enchufe WiFi) y/o un GATT genérico BLE configurable.
+
+## Rutas incluidas
+
+`public/rutas/` contiene 11 GPX (Vitoria, Veleta, Sierra Nevada, Sese Bike Tour, Quebrantahuesos, Oiartzun, Legendaria, La Perico, La Cantabrona y Baztán). Se pueden importar todas desde **Rutas → Importar incluidas** o subir tus propios archivos.
+
+## Privacidad
+
+Todos los datos de entrenamiento viven en IndexedDB del navegador. No hay cuentas ni servidores propios. Los backups están cifrados en el navegador antes de salir (si decides subirlos a Drive). Consulta la política completa en la app: **Privacidad y legal**.
+
+## Estructura
+
+```
+src/
+  components/   UI, sesión, sensores, gráficas, ajustes
+  config/       configuración de app, BLE y anuncios
+  data/         rutas de ejemplo, entrenamientos y logros
+  hooks/        bootstrap, BLE, motor de sesión
+  lib/          física, geo, marchas, zonas, audio, fantasma
+  services/     BLE, parsers GPX/FIT/TCX, export TCX/FIT, cifrado, Drive, compatibilidad, vídeo, storage
+  store/        stores Zustand
+  types/        tipos del dominio y declaraciones (Web Bluetooth, FIT)
+  views/        pantallas
+```
+
+## Aviso
+
+KmsEnCasa no está afiliada a Zwift, Garmin, Strava ni a fabricantes de rodillos. El ejercicio físico conlleva riesgos: consulta a un profesional sanitario y sigue las instrucciones de tu rodillo. Se ofrece «tal cual», sin garantías.

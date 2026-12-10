@@ -1,0 +1,831 @@
+import { useRef, useState } from 'react';
+import {
+  Bike,
+  Bluetooth,
+  Cloud,
+  CloudDownload,
+  CloudUpload,
+  Cookie,
+  Database,
+  ExternalLink,
+  Fan,
+  FileDown,
+  FileUp,
+  Gamepad2,
+  Github,
+  HardDriveDownload,
+  Info,
+  Lock,
+  Mail,
+  MapPin,
+  Radio,
+  Settings2,
+  ShieldCheck,
+  Trash2,
+  Volume2,
+  Wrench,
+  Zap,
+} from 'lucide-react';
+import {
+  Badge,
+  Button,
+  Card,
+  CardTitle,
+  Field,
+  SectionTitle,
+  Select,
+  TextInput,
+  Toggle,
+} from '@/components/ui';
+import { useSettingsStore } from '@/store/useSettingsStore';
+import { useProfileStore } from '@/store/useProfileStore';
+import { useConsentStore } from '@/store/useConsentStore';
+import { useLibraryStore } from '@/store/useLibraryStore';
+import { useAppStore } from '@/store/useAppStore';
+import { APP, DEFAULT_GEAR_CONFIG } from '@/config/app';
+import { buildGears } from '@/lib/gears';
+import { powerMatch } from '@/services/ble/powermatch';
+import { connectFanBle, fanBleConnected } from '@/services/ble/fan';
+import { clearAllData } from '@/services/storage/db';
+import {
+  backupBlob,
+  decryptBackup,
+  encryptBackup,
+  parseBackupFile,
+} from '@/services/crypto/backup';
+import {
+  currentToken,
+  downloadBackup,
+  ensureBackupFolder,
+  listBackups,
+  signInWithGoogle,
+  signOutGoogle,
+  uploadBackup,
+  type DriveFile,
+} from '@/services/drive/googleDrive';
+import { applyBackupPayload, currentBackupPayload } from '@/services/backup/backupData';
+import { downloadBlob, formatDate, readFileAsText } from '@/lib/utils';
+
+type Tab = 'general' | 'gears' | 'sensors' | 'data' | 'privacy' | 'about';
+
+const TABS: Array<{ id: Tab; label: string; icon: typeof Settings2 }> = [
+  { id: 'general', label: 'General', icon: Settings2 },
+  { id: 'gears', label: 'Marchas', icon: Bike },
+  { id: 'sensors', label: 'Sensores y control', icon: Radio },
+  { id: 'data', label: 'Datos y backup', icon: Database },
+  { id: 'privacy', label: 'Privacidad y anuncios', icon: ShieldCheck },
+  { id: 'about', label: 'Acerca de', icon: Info },
+];
+
+export function SettingsView() {
+  const [tab, setTab] = useState<Tab>('general');
+  return (
+    <div className="mx-auto max-w-5xl space-y-5">
+      <div>
+        <SectionTitle
+          hint="se guardan en tu navegador"
+          tip="Todos los ajustes se guardan en IndexedDB de este navegador. Puedes exportarlos cifrados desde Datos y backup."
+        >
+          Ajustes
+        </SectionTitle>
+        <p className="text-xs text-slate-500">Configura la app, tus sensores, backups cifrados y privacidad.</p>
+      </div>
+
+      <div className="flex gap-1.5 overflow-x-auto pb-1">
+        {TABS.map(t => {
+          const Icon = t.icon;
+          return (
+            <button
+              key={t.id}
+              onClick={() => setTab(t.id)}
+              className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                tab === t.id
+                  ? 'border-accent/40 bg-accent/10 text-accent-soft'
+                  : 'border-cockpit-700 bg-cockpit-850 text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Icon size={13} /> {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {tab === 'general' ? <GeneralTab /> : null}
+      {tab === 'gears' ? <GearsTab /> : null}
+      {tab === 'sensors' ? <SensorsTab /> : null}
+      {tab === 'data' ? <DataTab /> : null}
+      {tab === 'privacy' ? <PrivacyTab /> : null}
+      {tab === 'about' ? <AboutTab /> : null}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* General                                                             */
+/* ------------------------------------------------------------------ */
+
+function GeneralTab() {
+  const settings = useSettingsStore(s => s.settings);
+  const update = useSettingsStore(s => s.update);
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-2">
+      <Card>
+        <CardTitle
+          title="Interfaz"
+          subtitle="Idioma y unidades"
+          icon={<Settings2 size={16} />}
+          tip="Unidades, auto-lap y escala de la interfaz. La escala es útil en televisores o monitores grandes."
+        />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Unidades">
+            <Select value={settings.units} onChange={e => update({ units: e.target.value as 'metric' | 'imperial' })}>
+              <option value="metric">Métrico (km, kg)</option>
+              <option value="imperial">Imperial (mi, lb)</option>
+            </Select>
+          </Field>
+          <Field label="Auto-lap" hint="0 = desactivado">
+            <Select value={settings.autoLapEverySec} onChange={e => update({ autoLapEverySec: Number(e.target.value) })}>
+              <option value={0}>Desactivado</option>
+              <option value={300}>Cada 5 minutos</option>
+              <option value={600}>Cada 10 minutos</option>
+              <option value={1200}>Cada 20 minutos</option>
+            </Select>
+          </Field>
+          <Field label="Escala de la interfaz" hint="Para TV o monitores grandes">
+            <Select value={settings.uiScale} onChange={e => update({ uiScale: Number(e.target.value) })}>
+              <option value={1}>Normal (100%)</option>
+              <option value={1.125}>Grande (112%)</option>
+              <option value={1.25}>Muy grande (125%)</option>
+              <option value={1.5}>TV (150%)</option>
+            </Select>
+          </Field>
+        </div>
+        <p className="mt-3 text-[11px] text-slate-500">
+          La interfaz está en español; los avisos de voz pueden ser en español o inglés.
+        </p>
+      </Card>
+
+      <Card>
+        <CardTitle
+          title="Sonido y voz"
+          subtitle="Avisos durante el entrenamiento"
+          icon={<Volume2 size={16} />}
+          tip="Pitidos de cuenta atrás y avisos hablados del bloque, vatios objetivo y tiempo restante. También el Wake Lock."
+        />
+        <div className="space-y-4">
+          <Toggle
+            checked={settings.soundEnabled}
+            onChange={soundEnabled => update({ soundEnabled })}
+            label="Pitidos de cuenta atrás"
+            description="Últimos 3 segundos de cada bloque."
+          />
+          <Toggle
+            checked={settings.voiceEnabled}
+            onChange={voiceEnabled => update({ voiceEnabled })}
+            label="Avisos por voz"
+            description="Anuncia el bloque, los vatios objetivo y el tiempo restante (Web Speech API)."
+          />
+          <Field label="Idioma de la voz">
+            <Select
+              value={settings.voiceLanguage}
+              onChange={e => update({ voiceLanguage: e.target.value as 'es' | 'en' })}
+              disabled={!settings.voiceEnabled}
+            >
+              <option value="es">Español</option>
+              <option value="en">English</option>
+            </Select>
+          </Field>
+          <Toggle
+            checked={settings.keepScreenOn}
+            onChange={keepScreenOn => update({ keepScreenOn })}
+            label="Mantener la pantalla encendida"
+            description="Usa la Screen Wake Lock API durante la sesión."
+          />
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Marchas                                                             */
+/* ------------------------------------------------------------------ */
+
+function GearsTab() {
+  const gears = useSettingsStore(s => s.settings.gears);
+  const updateGears = useSettingsStore(s => s.updateGears);
+  const built = buildGears(gears);
+  const num = (label: string, value: number, onChange: (v: number) => void, opts: { min: number; max: number; step?: number; suffix?: string; hint?: string }) => (
+    <Field label={label} hint={opts.hint}>
+      <div className="flex items-center gap-2">
+        <TextInput type="number" value={value} min={opts.min} max={opts.max} step={opts.step ?? 1} onChange={e => onChange(Number(e.target.value))} />
+        {opts.suffix ? <span className="text-xs text-slate-500">{opts.suffix}</span> : null}
+      </div>
+    </Field>
+  );
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-2">
+      <Card>
+        <CardTitle
+          title="Caja de cambios virtual"
+          subtitle="Compatible con Zwift Cog (1×24 por defecto)"
+          icon={<Bike size={16} />}
+          tip="La marcha 1 es la más blanda y la última la más dura. El desarrollo (m) es lo que avanza la bici por vuelta de pedal."
+        />
+        <div className="grid gap-3 sm:grid-cols-2">
+          {num('Número de marchas', gears.count, v => updateGears({ count: Math.max(1, Math.min(36, Math.round(v))) }), { min: 1, max: 36 })}
+          {num('Dientes del plato', gears.chainring, v => updateGears({ chainring: Math.max(20, Math.min(70, v)) }), { min: 20, max: 70 })}
+          {num('Piñón más pequeño', gears.smallestCog, v => updateGears({ smallestCog: Math.max(8, Math.min(30, v)) }), { min: 8, max: 30, hint: 'Marcha más dura' })}
+          {num('Piñón más grande', gears.largestCog, v => updateGears({ largestCog: Math.max(10, Math.min(52, v)) }), { min: 10, max: 52, hint: 'Marcha más blanda' })}
+          {num('Circunferencia de rueda', gears.wheelCircumference, v => updateGears({ wheelCircumference: Math.max(1.2, Math.min(2.6, v)) }), { min: 1.2, max: 2.6, step: 0.001, suffix: 'm' })}
+        </div>
+        <div className="mt-3 flex gap-2">
+          <Button size="sm" variant="ghost" onClick={() => updateGears({ ...DEFAULT_GEAR_CONFIG })}>
+            Restaurar 1×24
+          </Button>
+        </div>
+      </Card>
+
+      <Card>
+        <CardTitle title="Desarrollos resultantes" subtitle={`${built.length} marchas`} icon={<Wrench size={16} />} />
+        <div className="max-h-80 overflow-y-auto rounded-xl border border-cockpit-700/60">
+          <table className="w-full text-xs">
+            <thead className="sticky top-0 bg-cockpit-850 text-[10px] uppercase tracking-wider text-slate-500">
+              <tr>
+                <th className="px-3 py-2 text-left">#</th>
+                <th className="px-3 py-2 text-right">Ratio</th>
+                <th className="px-3 py-2 text-right">Desarrollo</th>
+                <th className="px-3 py-2 text-right">@ 90 rpm</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-cockpit-700/40 font-mono text-[11px] text-slate-400">
+              {built.map(g => (
+                <tr key={g.index} className={g.index === Math.ceil(built.length / 2) ? 'bg-accent/5 text-accent-soft' : ''}>
+                  <td className="px-3 py-1.5">{g.index}</td>
+                  <td className="px-3 py-1.5 text-right">{g.ratio.toFixed(2)}</td>
+                  <td className="px-3 py-1.5 text-right">{g.development.toFixed(2)} m</td>
+                  <td className="px-3 py-1.5 text-right">{((g.development * 90 * 60) / 1000).toFixed(1)} km/h</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Sensores                                                            */
+/* ------------------------------------------------------------------ */
+
+function SensorsTab() {
+  const settings = useSettingsStore(s => s.settings);
+  const update = useSettingsStore(s => s.update);
+  const updateFan = useSettingsStore(s => s.updateFan);
+  const openModal = useAppStore(s => s.openModal);
+  const toast = useAppStore(s => s.toast);
+  const [fanConnected, setFanConnected] = useState(fanBleConnected());
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-2">
+      <Card>
+        <CardTitle
+          title="Sensores y mandos"
+          subtitle="Conexiones BLE simultáneas"
+          icon={<Radio size={16} />}
+          tip="Rodillo FTMS, pulso, potencia, cadencia y mando. PowerMatch usa el potenciómetro externo como referencia."
+        />
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="primary" onClick={() => openModal('sensors')}>
+              <Bluetooth size={13} /> Gestionar sensores
+            </Button>
+            <Button size="sm" onClick={() => openModal('button-mapper')}>
+              <Gamepad2 size={13} /> Mapear botones
+            </Button>
+          </div>
+          <Toggle
+            checked={settings.powerMatchEnabled}
+            onChange={checked => {
+              update({ powerMatchEnabled: checked });
+              powerMatch.setEnabled(checked);
+            }}
+            label="PowerMatch"
+            description="Usa el potenciómetro externo como referencia y corrige la resistencia del rodillo."
+          />
+          <div className="rounded-xl border border-cockpit-700/60 bg-cockpit-850/50 p-3 text-[11px] leading-relaxed text-slate-500">
+            El rodillo se controla por FTMS: ERG (vatios), simulación (pendiente + Crr + CdA) y resistencia manual.
+            Los mandos Zwift Click/Play se capturan por sus servicios BLE propietarios y se mapean a acciones.
+          </div>
+        </div>
+      </Card>
+
+      <Card>
+        <CardTitle
+          title="Ventilador inteligente"
+          subtitle="Webhook local o enchufe BLE"
+          icon={<Fan size={16} />}
+          tip="Se enciende al superar el pulso o la potencia configurados y se apaga tras el retardo. El webhook debe ser HTTPS o localhost."
+        />
+        <div className="space-y-3">
+          <Toggle
+            checked={settings.fan.enabled}
+            onChange={enabled => updateFan({ enabled })}
+            label="Activar control del ventilador"
+            description="Se enciende al superar el umbral de pulso o potencia y se apaga tras el retardo."
+          />
+          <Field label="Webhook (Home Assistant, enchufe WiFi…)" hint="Debe ser HTTPS o localhost: los navegadores bloquean HTTP desde una página HTTPS.">
+            <TextInput
+              value={settings.fan.webhookUrl}
+              onChange={e => updateFan({ webhookUrl: e.target.value })}
+              placeholder="https://homeassistant.local:8123/api/webhook/…"
+            />
+          </Field>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Token (opcional)">
+              <TextInput type="password" value={settings.fan.webhookToken} onChange={e => updateFan({ webhookToken: e.target.value })} placeholder="Bearer…" />
+            </Field>
+            <Field label="Retardo de apagado">
+              <div className="flex items-center gap-2">
+                <TextInput
+                  type="number"
+                  min={0}
+                  max={600}
+                  value={settings.fan.offDelaySec}
+                  onChange={e => updateFan({ offDelaySec: Math.max(0, Number(e.target.value)) })}
+                />
+                <span className="text-xs text-slate-500">s</span>
+              </div>
+            </Field>
+            <Field label="Umbral de pulso">
+              <div className="flex items-center gap-2">
+                <TextInput type="number" value={settings.fan.hrThreshold} onChange={e => updateFan({ hrThreshold: Number(e.target.value) })} />
+                <span className="text-xs text-slate-500">bpm</span>
+              </div>
+            </Field>
+            <Field label="Umbral de potencia">
+              <div className="flex items-center gap-2">
+                <TextInput type="number" value={settings.fan.powerThreshold} onChange={e => updateFan({ powerThreshold: Number(e.target.value) })} />
+                <span className="text-xs text-slate-500">W</span>
+              </div>
+            </Field>
+          </div>
+          <details className="rounded-xl border border-cockpit-700/60 bg-cockpit-850/40 p-3">
+            <summary className="cursor-pointer text-xs text-slate-400">Control BLE opcional (GATT genérico)</summary>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <Field label="Servicio UUID">
+                <TextInput value={settings.fan.bleServiceUuid} onChange={e => updateFan({ bleServiceUuid: e.target.value })} placeholder="0000fff0-0000-1000-8000-00805f9b34fb" />
+              </Field>
+              <Field label="Característica UUID">
+                <TextInput value={settings.fan.bleCharacteristicUuid} onChange={e => updateFan({ bleCharacteristicUuid: e.target.value })} placeholder="0000fff1-…" />
+              </Field>
+              <Field label="Valor ON (hex)">
+                <TextInput value={settings.fan.bleOnValue} onChange={e => updateFan({ bleOnValue: e.target.value })} placeholder="01" />
+              </Field>
+              <Field label="Valor OFF (hex)">
+                <TextInput value={settings.fan.bleOffValue} onChange={e => updateFan({ bleOffValue: e.target.value })} placeholder="00" />
+              </Field>
+            </div>
+            <Button
+              size="sm"
+              variant="secondary"
+              className="mt-3"
+              onClick={async () => {
+                const ok = await connectFanBle(settings.fan);
+                setFanConnected(ok);
+                toast(ok ? 'Ventilador BLE conectado' : 'No se pudo conectar el ventilador BLE', ok ? 'success' : 'error');
+              }}
+            >
+              <Bluetooth size={13} /> {fanConnected ? 'Reconectar ventilador' : 'Conectar ventilador BLE'}
+            </Button>
+          </details>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Datos y backups                                                     */
+/* ------------------------------------------------------------------ */
+
+function DataTab() {
+  const settings = useSettingsStore(s => s.settings);
+  const update = useSettingsStore(s => s.update);
+  const resetSettings = useSettingsStore(s => s.reset);
+  const resetProfile = useProfileStore(s => s.reset);
+  const toast = useAppStore(s => s.toast);
+  const openModal = useAppStore(s => s.openModal);
+  const library = useLibraryStore();
+
+  const [password, setPassword] = useState('');
+  const [passwordConfirm, setPasswordConfirm] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [driveToken, setDriveToken] = useState<string | null>(currentToken());
+  const [driveFiles, setDriveFiles] = useState<DriveFile[]>([]);
+  const [selectedFile, setSelectedFile] = useState('');
+  const [confirmWipe, setConfirmWipe] = useState(false);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+
+  const requirePassword = (forEncrypt = false): string | null => {
+    if (password.length < 6) {
+      toast('Introduce una contraseña de al menos 6 caracteres para cifrar/descifrar el backup.', 'warning');
+      return null;
+    }
+    if (forEncrypt && password !== passwordConfirm) {
+      toast('Las contraseñas no coinciden. Revísalas antes de crear el backup.', 'warning');
+      return null;
+    }
+    return password;
+  };
+
+  const exportLocal = async () => {
+    const pass = requirePassword(true);
+    if (!pass) return;
+    setBusy('export');
+    try {
+      const encrypted = await encryptBackup(currentBackupPayload(), pass);
+      downloadBlob(backupBlob(encrypted), `kmsencasa-${new Date().toISOString().slice(0, 10)}.kmscasa`);
+      toast('Backup cifrado exportado', 'success');
+    } catch (err) {
+      toast((err as Error).message, 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const importLocal = async (file: File | undefined) => {
+    if (!file) return;
+    const pass = requirePassword();
+    if (!pass) return;
+    setBusy('import');
+    try {
+      const encrypted = parseBackupFile(await readFileAsText(file));
+      const payload = await decryptBackup(encrypted, pass);
+      await applyBackupPayload(payload);
+      toast('Backup restaurado correctamente', 'success');
+    } catch (err) {
+      toast((err as Error).message, 'error');
+    } finally {
+      setBusy(null);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+
+  const refreshDrive = async (token: string) => {
+    const folder = await ensureBackupFolder(token);
+    const files = await listBackups(token, folder);
+    setDriveFiles(files);
+    setSelectedFile(prev => prev || files[0]?.id || '');
+  };
+
+  const signIn = async () => {
+    if (!settings.googleClientId.trim()) {
+      toast('Añade primero tu Google Client ID.', 'warning');
+      return;
+    }
+    setBusy('signin');
+    try {
+      const token = await signInWithGoogle(settings.googleClientId.trim());
+      setDriveToken(token);
+      await refreshDrive(token);
+      toast('Sesión de Google iniciada', 'success');
+    } catch (err) {
+      toast((err as Error).message, 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const uploadDrive = async () => {
+    if (!driveToken) return;
+    const pass = requirePassword(true);
+    if (!pass) return;
+    setBusy('upload');
+    try {
+      const encrypted = await encryptBackup(currentBackupPayload(), pass);
+      const folder = await ensureBackupFolder(driveToken);
+      const name = `KmsEnCasa_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.kmscasa`;
+      await uploadBackup(driveToken, folder, name, backupBlob(encrypted));
+      await refreshDrive(driveToken);
+      toast('Backup cifrado subido a Google Drive', 'success');
+    } catch (err) {
+      toast((err as Error).message, 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const restoreDrive = async () => {
+    if (!driveToken || !selectedFile) return;
+    const pass = requirePassword();
+    if (!pass) return;
+    setBusy('restore');
+    try {
+      const text = await downloadBackup(driveToken, selectedFile);
+      const encrypted = parseBackupFile(text);
+      const payload = await decryptBackup(encrypted, pass);
+      await applyBackupPayload(payload);
+      toast('Backup de Drive restaurado', 'success');
+    } catch (err) {
+      toast((err as Error).message, 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const wipe = async () => {
+    try {
+      await clearAllData();
+      window.localStorage.removeItem('kmsencasa-consent');
+      window.location.reload();
+    } catch (err) {
+      toast(`No se pudieron borrar los datos: ${(err as Error).message}`, 'error');
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <Card>
+        <CardTitle
+          title="Contraseña del backup"
+          subtitle="Nunca se guarda ni se envía: no se puede recuperar"
+          icon={<Lock size={16} />}
+          tip="Deriva la clave con PBKDF2-SHA256 (310.000 iteraciones) y cifra con AES-GCM 256. Si olvidas la contraseña, el backup es irrecuperable."
+        />
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <TextInput
+            type={showPassword ? 'text' : 'password'}
+            value={password}
+            onChange={e => setPassword(e.target.value)}
+            placeholder="Contraseña o PIN (mín. 6 caracteres)"
+            autoComplete="new-password"
+          />
+          <TextInput
+            type={showPassword ? 'text' : 'password'}
+            value={passwordConfirm}
+            onChange={e => setPasswordConfirm(e.target.value)}
+            placeholder="Repite la contraseña"
+            autoComplete="new-password"
+          />
+          <Button size="sm" variant="ghost" onClick={() => setShowPassword(v => !v)}>
+            {showPassword ? 'Ocultar' : 'Mostrar'}
+          </Button>
+        </div>
+        <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+          AES-GCM 256 bits + PBKDF2-SHA256 (310.000 iteraciones). La repetición sólo se usa al exportar o subir. Si olvidas la
+          contraseña, el backup será irrecuperable: guárdala en un gestor de contraseñas.
+        </p>
+      </Card>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Card>
+          <CardTitle title="Backup local" subtitle="Archivo .kmscasa cifrado" icon={<HardDriveDownload size={16} />} />
+          <div className="flex flex-wrap gap-2">
+            <Button variant="primary" onClick={() => void exportLocal()} disabled={busy !== null}>
+              <FileDown size={14} /> {busy === 'export' ? 'Cifrando…' : 'Exportar backup'}
+            </Button>
+            <Button onClick={() => fileRef.current?.click()} disabled={busy !== null}>
+              <FileUp size={14} /> {busy === 'import' ? 'Restaurando…' : 'Importar backup'}
+            </Button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".kmscasa,application/json"
+              className="hidden"
+              onChange={e => void importLocal(e.target.files?.[0])}
+            />
+          </div>
+          <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
+            Incluye perfil, ajustes, rutas, entrenamientos, historial, logros y fantasmas. Guárdalo donde quieras: sólo tú
+            puedes abrirlo. <strong className="text-amber-300/80">Restaurar un backup sustituye todos los datos actuales.</strong>
+          </p>
+        </Card>
+
+        <Card>
+          <CardTitle
+            title="Google Drive"
+            subtitle="Carpeta KmsEnCasa_Backups · scope drive.file"
+            icon={<Cloud size={16} />}
+            tip="Sólo se sube el backup ya cifrado. El scope drive.file limita el acceso a la carpeta que crea la app y el token vive en memoria."
+          />
+          <Field label="Google Client ID" hint="Sólo se guarda en este navegador.">
+            <TextInput
+              value={settings.googleClientId}
+              onChange={e => update({ googleClientId: e.target.value })}
+              placeholder="1234567890-abc.apps.googleusercontent.com"
+            />
+          </Field>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {driveToken ? (
+              <>
+                <Button size="sm" variant="primary" onClick={() => void uploadDrive()} disabled={busy !== null}>
+                  <CloudUpload size={13} /> {busy === 'upload' ? 'Subiendo…' : 'Subir backup'}
+                </Button>
+                <Button size="sm" onClick={() => void restoreDrive()} disabled={!selectedFile || busy !== null}>
+                  <CloudDownload size={13} /> {busy === 'restore' ? 'Restaurando…' : 'Restaurar seleccionado'}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    signOutGoogle();
+                    setDriveToken(null);
+                    setDriveFiles([]);
+                    setSelectedFile('');
+                  }}
+                >
+                  Salir
+                </Button>
+              </>
+            ) : (
+              <Button size="sm" variant="primary" onClick={() => void signIn()} disabled={busy !== null}>
+                <Cloud size={13} /> {busy === 'signin' ? 'Conectando…' : 'Iniciar sesión con Google'}
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" onClick={() => openModal('google-help')}>
+              <Info size={13} /> Cómo configurarlo
+            </Button>
+          </div>
+          {driveToken && driveFiles.length > 0 ? (
+            <div className="mt-3 max-h-44 space-y-1 overflow-y-auto rounded-xl border border-cockpit-700/60 p-1.5">
+              {driveFiles.map(f => (
+                <label
+                  key={f.id}
+                  className={`flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[11px] ${
+                    selectedFile === f.id ? 'bg-accent/10 text-accent-soft' : 'text-slate-400 hover:bg-cockpit-800'
+                  }`}
+                >
+                  <input type="radio" name="drive-file" checked={selectedFile === f.id} onChange={() => setSelectedFile(f.id)} className="accent-accent" />
+                  <span className="flex-1 truncate">{f.name}</span>
+                  <span className="shrink-0 text-slate-600">{f.modifiedTime ? formatDate(new Date(f.modifiedTime).getTime()) : ''}</span>
+                </label>
+              ))}
+            </div>
+          ) : driveToken ? (
+            <p className="mt-3 text-[11px] text-slate-500">No hay backups en la carpeta todavía.</p>
+          ) : (
+            <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
+              Inicia sesión para guardar y restaurar tus backups cifrados. El token de acceso vive sólo en memoria.
+            </p>
+          )}
+        </Card>
+      </div>
+
+      <Card>
+        <CardTitle title="Gestión de datos" subtitle="Todo se guarda en IndexedDB" icon={<Database size={16} />} />
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="ghost" onClick={() => { resetSettings(); toast('Ajustes restablecidos', 'info'); }}>
+            Restablecer ajustes
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => { resetProfile(); toast('Perfil restablecido', 'info'); }}>
+            Restablecer perfil
+          </Button>
+          {confirmWipe ? (
+            <Button size="sm" variant="danger" onClick={() => void wipe()}>
+              <Trash2 size={13} /> Confirmar borrado total
+            </Button>
+          ) : (
+            <Button size="sm" variant="danger" onClick={() => setConfirmWipe(true)}>
+              <Trash2 size={13} /> Borrar todos los datos
+            </Button>
+          )}
+          <Badge tone="neutral" className="ml-auto self-center">
+            {library.sessions.length} sesiones · {library.routes.length} rutas · {library.workouts.length} entrenos
+          </Badge>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Privacidad                                                          */
+/* ------------------------------------------------------------------ */
+
+function PrivacyTab() {
+  const settings = useSettingsStore(s => s.settings);
+  const update = useSettingsStore(s => s.update);
+  const consent = useConsentStore(s => s.consent);
+  const openModal = useAppStore(s => s.openModal);
+  const setView = useAppStore(s => s.setView);
+
+  return (
+    <div className="space-y-5">
+      <Card>
+        <CardTitle
+          title="Consentimiento"
+          subtitle="RGPD / LSSI-CE"
+          icon={<Cookie size={16} />}
+          tip="Puedes cambiar tu decisión en cualquier momento. Sin consentimiento no se carga publicidad."
+        />
+        <div className="flex flex-wrap items-center gap-3">
+          <Badge tone={!consent.decidedAt ? 'warning' : consent.ads ? 'accent' : 'success'}>
+            {!consent.decidedAt ? 'Pendiente de decisión' : consent.ads ? 'Publicidad aceptada' : 'Sólo necesarias'}
+          </Badge>
+          <span className="text-[11px] text-slate-500">
+            {consent.decidedAt ? `Decidido el ${formatDate(consent.decidedAt)}` : 'Aún no has decidido.'}
+          </span>
+          <Button size="sm" className="ml-auto" onClick={() => openModal('cookie-settings')}>
+            Cambiar consentimiento
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setView('legal')}>
+            Política de privacidad
+          </Button>
+        </div>
+      </Card>
+
+      <Card>
+        <CardTitle
+          title="Google AdSense"
+          subtitle="Opcional · sólo con consentimiento"
+          icon={<ShieldCheck size={16} />}
+          tip="Los IDs se guardan localmente. Los anuncios sólo aparecen en Inicio y en el resumen post-sesión, nunca durante el entrenamiento."
+        />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="data-ad-client" hint="ca-pub-XXXXXXXXXXXXXXXX">
+            <TextInput value={settings.adsenseClientId} onChange={e => update({ adsenseClientId: e.target.value })} placeholder="ca-pub-…" />
+          </Field>
+          <Field label="data-ad-slot" hint="ID del bloque de anuncios">
+            <TextInput value={settings.adsenseSlotId} onChange={e => update({ adsenseSlotId: e.target.value })} placeholder="1234567890" />
+          </Field>
+        </div>
+        <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+          Los anuncios se muestran únicamente en el inicio y en el resumen posterior a la sesión, nunca durante el
+          entrenamiento ni en los modales de conexión de sensores.
+        </p>
+      </Card>
+
+      <Card>
+        <CardTitle title="Almacenamiento local" subtitle="Sin cuentas ni servidores propios" icon={<Database size={16} />} />
+        <ul className="space-y-1.5 text-[11px] leading-relaxed text-slate-500">
+          <li>· Perfil, ajustes, rutas, entrenos, historial y logros: IndexedDB de este navegador.</li>
+          <li>· Consentimiento de cookies: almacenamiento local técnico.</li>
+          <li>· Contador de visitas anónimo: Abacus (sin cookies, una petición por sesión).</li>
+          <li>· Google Drive: sólo si tú inicias sesión y con el scope drive.file.</li>
+        </ul>
+      </Card>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Acerca de                                                          */
+/* ------------------------------------------------------------------ */
+
+function AboutTab() {
+  const openModal = useAppStore(s => s.openModal);
+  const resetConsent = useConsentStore(s => s.resetConsent);
+  return (
+    <div className="grid gap-5 lg:grid-cols-2">
+      <Card>
+        <CardTitle title={APP.name} subtitle={`Versión ${APP.version} · ${APP.developer}`} icon={<Bike size={16} />} />
+        <p className="text-xs leading-relaxed text-slate-400">
+          Simulador y controlador de rodillos interactivos hecho como app web estática. Sin cuentas, sin servidores
+          propios y con todos tus datos en tu navegador.
+        </p>
+        <div className="mt-4 space-y-2 text-xs">
+          <a className="flex items-center gap-2 text-slate-400 hover:text-accent" href={`mailto:${APP.email}`}>
+            <Mail size={13} /> {APP.email}
+          </a>
+          <a className="flex items-center gap-2 text-slate-400 hover:text-accent" href={APP.portfolio} target="_blank" rel="noreferrer">
+            <Github size={13} /> {APP.portfolio}
+          </a>
+          <a className="flex items-center gap-2 text-slate-400 hover:text-accent" href={APP.medidasBiciPlus} target="_blank" rel="noreferrer">
+            <ExternalLink size={13} /> Medidas Bici Plus
+          </a>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => openModal('about')}>
+            <Info size={13} /> Acerca de
+          </Button>
+          <Button size="sm" variant="ghost" onClick={resetConsent}>
+            <Cookie size={13} /> Reiniciar consentimiento
+          </Button>
+        </div>
+      </Card>
+
+      <Card>
+        <CardTitle title="Stack técnico" subtitle="Tecnologías del navegador" icon={<Zap size={16} />} />
+        <div className="flex flex-wrap gap-1.5">
+          {['React 18', 'TypeScript', 'Vite', 'Tailwind CSS', 'Zustand', 'IndexedDB (idb)', 'Leaflet', 'Recharts', 'Web Bluetooth', 'Web Crypto', 'Web Audio', 'Web Speech', 'Wake Lock'].map(item => (
+            <Badge key={item} tone="neutral">
+              {item}
+            </Badge>
+          ))}
+        </div>
+        <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
+          Desplegable en GitHub Pages con rutas relativas. No afiliada a Zwift, Garmin, Strava ni a fabricantes de
+          rodillos. Las marcas pertenecen a sus titulares.
+        </p>
+        <div className="mt-3 flex items-center gap-2 text-[11px] text-slate-600">
+          <MapPin size={12} /> Web Bluetooth requiere HTTPS o localhost.
+        </div>
+      </Card>
+    </div>
+  );
+}

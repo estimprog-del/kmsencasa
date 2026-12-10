@@ -1,0 +1,111 @@
+/* Smoke test de desarrollo: se ejecuta con esbuild + node, no forma parte del build. */
+import * as FitModule from 'fit-file-parser';
+import { createSampleRoutes } from '../src/data/routes';
+import { sessionToFit } from '../src/services/export/fit';
+import { sessionToTcx } from '../src/services/export/tcx';
+import { encryptBackup, decryptBackup } from '../src/services/crypto/backup';
+import { speedForPower } from '../src/lib/physics';
+import { ghostTimeAtDistance, ghostDistanceAtTime } from '../src/lib/ghost';
+import { bestAveragePower, estimatedFtpFrom20Min } from '../src/lib/efforts';
+import { buildGears } from '../src/lib/gears';
+import { parseHeartRate } from '../src/services/ble/hr';
+import type { BackupPayload, SessionRecord } from '../src/types';
+
+const samples = Array.from({ length: 120 }, (_, i) => ({
+  t: i,
+  power: 180 + Math.round(40 * Math.sin(i / 8)),
+  hr: 140 + Math.round(10 * Math.sin(i / 20)),
+  cadence: 88,
+  speed: 30,
+  distance: i * 8.3,
+  grade: 3,
+  elevation: 700 + i * 0.4,
+}));
+
+const session: SessionRecord = {
+  id: 'smoke-session',
+  date: Date.now() - 120000,
+  mode: 'route',
+  routeName: 'Smoke Route',
+  duration: 120,
+  distance: 1000,
+  elevationGain: 48,
+  avgPower: 180,
+  normalizedPower: 195,
+  maxPower: 240,
+  avgHr: 140,
+  maxHr: 155,
+  avgCadence: 88,
+  calories: 60,
+  tss: 40,
+  samples,
+  ghost: samples.map(s => ({ t: s.t, distance: s.distance })),
+  completed: true,
+};
+
+async function main() {
+  const routes = createSampleRoutes();
+  console.log('RUTAS:', routes.map(r => `${r.name}: ${(r.distance / 1000).toFixed(2)} km, +${r.elevationGain} m, max ${r.maxGrade}%`));
+
+  const fitBytes = sessionToFit(session);
+  console.log('FIT bytes:', fitBytes.length);
+  let parserCtor: unknown = FitModule;
+  while (parserCtor && typeof parserCtor !== 'function') {
+    parserCtor = (parserCtor as { default?: unknown }).default;
+  }
+  const FitParser = parserCtor as new (options?: Record<string, unknown>) => {
+    parse: (data: unknown, cb: (err: string | null, data?: Record<string, unknown>) => void) => unknown;
+  };
+  const parser = new FitParser({ force: false, speedUnit: 'km/h', lengthUnit: 'm' });
+  const parsed = await new Promise<Record<string, unknown>>((resolve, reject) => {
+    const ret = parser.parse(Buffer.from(fitBytes) as unknown as ArrayBuffer, (err: string | null, data?: Record<string, unknown>) => {
+      if (err) reject(new Error(err));
+      else resolve(data ?? {});
+    });
+    if (ret && typeof (ret as Promise<unknown>).then === 'function') {
+      (ret as Promise<Record<string, unknown>>).then(resolve).catch(reject);
+    }
+  });
+  const records = ((parsed.activity as { records?: unknown[] } | undefined)?.records ?? parsed.records ?? []) as unknown[];
+  console.log('FIT re-parsed records:', records.length, 'first:', JSON.stringify(records[0]));
+
+  const tcx = sessionToTcx(session);
+  console.log('TCX trackpoints:', (tcx.match(/<Trackpoint>/g) ?? []).length, 'has watts:', tcx.includes('<Watts>'));
+
+  const payload = {
+    version: 1,
+    exportedAt: Date.now(),
+    app: 'KmsEnCasa',
+    profile: { name: 'Test', weightKg: 70, bikeWeightKg: 8, ftp: 200, maxHr: 180, restHr: 50, bike: {} },
+    settings: { language: 'es' },
+    routes: [],
+    workouts: [],
+    sessions: [],
+    achievements: [],
+    ghosts: [],
+  } as unknown as BackupPayload;
+  const encrypted = await encryptBackup(payload, '123456');
+  const decrypted = await decryptBackup(encrypted, '123456');
+  console.log('CRYPTO roundtrip:', decrypted.app, 'cipher length:', encrypted.payload.length);
+  try {
+    await decryptBackup(encrypted, 'bad-password');
+    console.log('CRYPTO wrong password: FAIL (should throw)');
+  } catch {
+    console.log('CRYPTO wrong password: OK (rejected)');
+  }
+
+  console.log('FÍSICA 200W al 5%:', speedForPower(200, 5, { totalMassKg: 81 }).toFixed(1), 'km/h');
+  const ghost = [
+    { t: 0, distance: 0 },
+    { t: 60, distance: 500 },
+    { t: 120, distance: 1000 },
+  ];
+  console.log('FANTASMA t@750m:', ghostTimeAtDistance(ghost, 750), 'd@30s:', ghostDistanceAtTime(ghost, 30));
+  const gears = buildGears({ count: 24, chainring: 50, smallestCog: 11, largestCog: 34, wheelCircumference: 2.105 });
+  console.log('MARCHAS 1 (blanda):', gears[0].development, 'm · 24 (dura):', gears[23].development, 'm');
+  console.log('MEJOR 60s:', bestAveragePower(samples, 60)?.watts, 'W · FTP desde 20min 300W:', estimatedFtpFrom20Min(300));
+  const hrView = new DataView(new Uint8Array([0x06, 150]).buffer);
+  console.log('PULSO parse:', JSON.stringify(parseHeartRate(hrView)));
+}
+
+void main();
