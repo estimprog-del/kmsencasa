@@ -470,6 +470,7 @@ function DataTab() {
   const [driveToken, setDriveToken] = useState<string | null>(currentToken());
   const [driveFiles, setDriveFiles] = useState<DriveFile[]>([]);
   const [selectedFile, setSelectedFile] = useState('');
+  const [driveError, setDriveError] = useState<string | null>(null);
   const [confirmWipe, setConfirmWipe] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
@@ -542,10 +543,17 @@ function DataTab() {
     try {
       const token = await signInWithGoogle(clientId);
       setDriveToken(token);
+      setDriveError(null);
       await refreshDrive(token);
       toast('Sesión de Google iniciada', 'success');
     } catch (err) {
-      toast((err as Error).message, 'error');
+      const message = (err as Error).message;
+      const blocked = /access_denied|acceso bloqueado|verificaci[oó]n|tester|policy/i.test(message);
+      const friendly = blocked
+        ? 'Google bloqueó el acceso (403 access_denied). Añade tu cuenta como usuario de prueba en la pantalla de consentimiento OAuth o publica la app.'
+        : message;
+      setDriveError(friendly);
+      toast(friendly, 'error');
     } finally {
       setBusy(null);
     }
@@ -708,6 +716,7 @@ function DataTab() {
                     setDriveToken(null);
                     setDriveFiles([]);
                     setSelectedFile('');
+                    setDriveError(null);
                   }}
                 >
                   Salir
@@ -722,6 +731,14 @@ function DataTab() {
               <Info size={13} /> Cómo configurarlo
             </Button>
           </div>
+          {driveError ? (
+            <div className="mt-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] leading-relaxed text-amber-200">
+              {driveError}{' '}
+              <button onClick={() => openModal('google-help')} className="underline underline-offset-2 hover:text-amber-100">
+                Ver guía
+              </button>
+            </div>
+          ) : null}
           {driveToken && driveFiles.length > 0 ? (
             <div className="mt-3 max-h-44 space-y-1 overflow-y-auto rounded-xl border border-cockpit-700/60 p-1.5">
               {driveFiles.map(f => (

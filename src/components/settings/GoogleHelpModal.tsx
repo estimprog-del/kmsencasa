@@ -24,9 +24,11 @@ export function GoogleHelpModal({ open, onClose }: { open: boolean; onClose: () 
       title: '3. Configura la pantalla de consentimiento OAuth',
       body: (
         <>
-          En "APIs y servicios → Pantalla de consentimiento OAuth" elige tipo <strong>Externo</strong>, rellena nombre de la app,
-          tu correo y guarda. Añade el scope <code className="rounded bg-cockpit-800 px-1">.../auth/drive.file</code> y, mientras
-          estés en modo prueba, añade tu cuenta como usuario de prueba.
+          En "APIs y servicios → Pantalla de consentimiento OAuth" elige tipo <strong>Externo</strong>, rellena el nombre de
+          la app y tu correo, y guarda. Añade el scope{' '}
+          <code className="rounded bg-cockpit-800 px-1">.../auth/drive.file</code>. Mientras la app esté en modo{' '}
+          <strong>Prueba</strong>, añade tu cuenta (y las de quien vaya a usarla) en <strong>Usuarios de prueba</strong>:
+          si no, Google muestra <em>«Acceso bloqueado · Error 403: access_denied»</em>. Cuando esté lista, publica la app.
         </>
       ),
     },
