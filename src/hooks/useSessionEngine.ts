@@ -41,7 +41,6 @@ interface EngineRefs {
   announced30: boolean;
   fanAboveSince: number | null;
   powerBuffer: Array<{ t: number; p: number }>;
-  finalized: boolean;
 }
 
 function freshRefs(): EngineRefs {
@@ -63,7 +62,6 @@ function freshRefs(): EngineRefs {
     announced30: false,
     fanAboveSince: null,
     powerBuffer: [],
-    finalized: false,
   };
 }
 
@@ -222,7 +220,7 @@ export function useSessionEngine(): void {
       r.lastTs = now;
 
       const state = useSessionStore.getState();
-      if (!state.active || state.finished || r.finalized) return;
+      if (!state.active || state.finished) return;
 
       const sensors = useSensorStore.getState();
       const settings = useSettingsStore.getState().settings;
@@ -313,7 +311,7 @@ export function useSessionEngine(): void {
             stepTarget: target,
             stepLabel: label,
             stepCadence: stepInfo.step.block.cadence ?? null,
-            targetPower: target,
+            targetPower: Math.max(0, target),
           };
           announceBlock(
             label,
@@ -344,8 +342,8 @@ export function useSessionEngine(): void {
           const live = blockTargetAt(stepInfo.step.block, profile.ftp, fraction);
           const current = stepPatch.targetPower ?? state.targetPower;
           if (Math.abs(live - current) >= 1) {
-            stepPatch.targetPower = live;
-            stepPatch.stepTarget = live;
+            stepPatch.targetPower = Math.max(0, live);
+            stepPatch.stepTarget = Math.max(0, live);
           }
         }
       }

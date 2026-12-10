@@ -150,10 +150,22 @@ export async function getAllGhosts(): Promise<GhostTrack[]> {
 
 export async function putGhost(ghost: GhostTrack): Promise<void> {
   const db = await getDb();
-  // Sólo guardamos el mejor tiempo histórico de cada ruta.
+  // Sólo guardamos el mejor tiempo histórico de cada ruta/perfil.
   const existing = await db.get('ghosts', ghost.routeId);
   if (existing && existing.duration <= ghost.duration) return;
   await db.put('ghosts', ghost);
+}
+
+/** Borra los fantasmas de una ruta en todos los perfiles. */
+export async function deleteGhostsForRoute(realRouteId: string): Promise<void> {
+  const db = await getDb();
+  const ghosts = await db.getAll('ghosts');
+  for (const ghost of ghosts) {
+    const real =
+      ghost.realRouteId ??
+      (ghost.routeId.includes(':') ? ghost.routeId.split(':').slice(1).join(':') : ghost.routeId);
+    if (real === realRouteId) await db.delete('ghosts', ghost.routeId);
+  }
 }
 
 export async function clearAllData(): Promise<void> {

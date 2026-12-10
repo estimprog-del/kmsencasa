@@ -9,6 +9,7 @@ import { ghostTimeAtDistance, ghostDistanceAtTime } from '../src/lib/ghost';
 import { bestAveragePower, estimatedFtpFrom20Min } from '../src/lib/efforts';
 import { buildGears } from '../src/lib/gears';
 import { parseHeartRate } from '../src/services/ble/hr';
+import { parseCsc } from '../src/services/ble/power';
 import { parseErgMrc } from '../src/services/parsers/workoutFiles';
 import { blockTargetAt } from '../src/data/workouts';
 import type { BackupPayload, SessionRecord } from '../src/types';
@@ -108,6 +109,19 @@ async function main() {
   console.log('MEJOR 60s:', bestAveragePower(samples, 60)?.watts, 'W · FTP desde 20min 300W:', estimatedFtpFrom20Min(300));
   const hrView = new DataView(new Uint8Array([0x06, 150]).buffer);
   console.log('PULSO parse:', JSON.stringify(parseHeartRate(hrView)));
+  const cscView = (wheelRevs: number, wheelTime: number, crankRevs: number, crankTime: number) => {
+    const buffer = new ArrayBuffer(11);
+    const view = new DataView(buffer);
+    view.setUint8(0, 0x03);
+    view.setUint32(1, wheelRevs, true);
+    view.setUint16(5, wheelTime, true);
+    view.setUint16(7, crankRevs, true);
+    view.setUint16(9, crankTime, true);
+    return view;
+  };
+  parseCsc(cscView(0, 0, 0, 0));
+  const csc = parseCsc(cscView(1, 1024, 1, 1024));
+  console.log('CSC 1 vuelta/s:', 'cadencia', csc.cadence, 'rpm · velocidad', csc.speedKmh?.toFixed(2), 'km/h');
   const mrc = parseErgMrc(
     `[COURSE HEADER]\nDESCRIPTION = Smoke MRC\nMINUTES PERCENT\n[END COURSE HEADER]\n[COURSE DATA]\n0.00 50\n2.00 70\n4.00 60`,
     'mrc',

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ChevronRight, Lock, Plus, Users } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { useProfileStore } from '@/store/useProfileStore';
-import { PROFILE_GATE_KEY } from '@/data/defaultProfile';
+import { PROFILE_GATE_KEY, safeProfileColor } from '@/data/defaultProfile';
 import type { LocalProfile } from '@/types';
 import { PinPrompt } from './PinPrompt';
 import { ProfileCreator } from './ProfileCreator';
@@ -88,7 +88,7 @@ export function ProfileGate() {
               >
                 <span
                   className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-lg font-bold text-cockpit-950"
-                  style={{ background: profile.color }}
+                  style={{ background: safeProfileColor(profile.color) }}
                 >
                   {initials(profile.name)}
                 </span>

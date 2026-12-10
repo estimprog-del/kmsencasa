@@ -13,6 +13,7 @@ import { ACTIVE_PROFILE_KEY } from '@/data/defaultProfile';
 import { useProfileStore } from './useProfileStore';
 import { useSensorStore } from './useSensorStore';
 import {
+  deleteGhostsForRoute,
   deleteRoute,
   deleteSession,
   deleteWorkout,
@@ -176,7 +177,11 @@ export const useLibraryStore = create<LibraryState>()((set, get) => ({
 
   removeRoute: async id => {
     await deleteRoute(id);
-    set({ routes: get().routes.filter(r => r.id !== id) });
+    await deleteGhostsForRoute(id);
+    set({
+      routes: get().routes.filter(r => r.id !== id),
+      ghosts: get().ghosts.filter(g => g.routeId !== id),
+    });
   },
 
   addWorkout: async workout => {

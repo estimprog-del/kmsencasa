@@ -136,6 +136,7 @@ export function RoutesView() {
     setBundledImporting(true);
     try {
       await addParsedRoutes(items);
+      setBundledSelected(new Set());
       setBundledOpen(false);
     } finally {
       setBundledImporting(false);

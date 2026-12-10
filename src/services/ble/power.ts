@@ -42,27 +42,27 @@ export function parseCsc(view: DataView): { cadence?: number; speedKmh?: number 
   let speedKmh: number | undefined;
   if (flags & 0x01) {
     const wheelRevs = view.getUint32(offset, true);
-    const wheelTime = view.getUint16(offset + 4, true) / 1024;
+    const wheelTimeRaw = view.getUint16(offset + 4, true); // 1/1024 s
     offset += 6;
     if (cscLastWheelRevs !== null && cscLastWheelTime !== null) {
       const revDelta = (wheelRevs - cscLastWheelRevs + 2 ** 32) % 2 ** 32;
-      const timeDelta = ((wheelTime - cscLastWheelTime + 65536) % 65536) / 1024;
+      const timeDelta = ((wheelTimeRaw - cscLastWheelTime + 65536) % 65536) / 1024;
       if (timeDelta > 0) speedKmh = ((revDelta * 2.105) / timeDelta) * 3.6; // rueda 700x25
     }
     cscLastWheelRevs = wheelRevs;
-    cscLastWheelTime = wheelTime;
+    cscLastWheelTime = wheelTimeRaw;
   }
   let cadence: number | undefined;
   if (flags & 0x02) {
     const crankRevs = view.getUint16(offset, true);
-    const crankTime = view.getUint16(offset + 2, true) / 1024;
+    const crankTimeRaw = view.getUint16(offset + 2, true); // 1/1024 s
     if (cscLastCrankRevs !== null && cscLastCrankTime !== null) {
       const revDelta = (crankRevs - cscLastCrankRevs + 65536) % 65536;
-      const timeDelta = (crankTime - cscLastCrankTime + 65536) % 65536;
+      const timeDelta = ((crankTimeRaw - cscLastCrankTime + 65536) % 65536) / 1024;
       if (timeDelta > 0) cadence = Math.round((revDelta / timeDelta) * 60);
     }
     cscLastCrankRevs = crankRevs;
-    cscLastCrankTime = crankTime;
+    cscLastCrankTime = crankTimeRaw;
   }
   return { cadence, speedKmh };
 }

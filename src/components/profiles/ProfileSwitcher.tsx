@@ -3,6 +3,7 @@ import { Check, ChevronDown, Lock, Pencil, Plus, Users } from 'lucide-react';
 import { useProfileStore } from '@/store/useProfileStore';
 import { useAppStore } from '@/store/useAppStore';
 import { useSessionStore } from '@/store/useSessionStore';
+import { safeProfileColor } from '@/data/defaultProfile';
 import { cn } from '@/lib/utils';
 import type { LocalProfile } from '@/types';
 import { PinPrompt } from './PinPrompt';
@@ -85,7 +86,7 @@ export function ProfileSwitcher() {
       >
         <span
           className="flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold text-cockpit-950"
-          style={{ background: active?.color ?? '#22d3ee' }}
+          style={{ background: safeProfileColor(active?.color) }}
         >
           {initials(active?.name ?? 'Ciclista')}
         </span>
@@ -112,7 +113,7 @@ export function ProfileSwitcher() {
                   >
                     <span
                       className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-cockpit-950"
-                      style={{ background: profile.color }}
+                      style={{ background: safeProfileColor(profile.color) }}
                     >
                       {initials(profile.name)}
                     </span>

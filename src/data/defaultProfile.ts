@@ -14,6 +14,11 @@ export const PROFILE_COLORS = [
   '#ec4899',
 ] as const;
 
+/** Evita inyectar valores arbitrarios en estilos al restaurar backups. */
+export function safeProfileColor(color?: string): string {
+  return color && /^#[0-9a-f]{3,8}$/i.test(color) ? color : PROFILE_COLORS[0];
+}
+
 export const DEFAULT_PROFILE: RiderProfile = {
   name: 'Ciclista',
   weightKg: 72,

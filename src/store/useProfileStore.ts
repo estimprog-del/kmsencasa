@@ -4,7 +4,7 @@ import {
   getAllProfiles,
   putProfileRecord,
 } from '@/services/storage/db';
-import { ACTIVE_PROFILE_KEY, DEFAULT_PROFILE, PROFILE_COLORS } from '@/data/defaultProfile';
+import { ACTIVE_PROFILE_KEY, DEFAULT_PROFILE, PROFILE_COLORS, safeProfileColor } from '@/data/defaultProfile';
 import { hashPin, verifyPin } from '@/services/profiles/pin';
 import { uuid } from '@/lib/utils';
 
@@ -46,7 +46,7 @@ export const useProfileStore = create<ProfileState>()((set, get) => ({
 
   hydrate: async () => {
     if (get().hydrated) return;
-    const profiles = await getAllProfiles();
+    const profiles = (await getAllProfiles()).sort((a, b) => a.createdAt - b.createdAt);
     const preferred = typeof localStorage !== 'undefined' ? localStorage.getItem(ACTIVE_PROFILE_KEY) : null;
     const active = pickActive(profiles, preferred);
     if (active) localStorage.setItem(ACTIVE_PROFILE_KEY, active.id);
@@ -59,7 +59,7 @@ export const useProfileStore = create<ProfileState>()((set, get) => ({
   },
 
   reloadFromDb: async () => {
-    const profiles = await getAllProfiles();
+    const profiles = (await getAllProfiles()).sort((a, b) => a.createdAt - b.createdAt);
     const preferred = typeof localStorage !== 'undefined' ? localStorage.getItem(ACTIVE_PROFILE_KEY) : null;
     const active = pickActive(profiles, preferred);
     if (active) localStorage.setItem(ACTIVE_PROFILE_KEY, active.id);
@@ -98,7 +98,9 @@ export const useProfileStore = create<ProfileState>()((set, get) => ({
     const state = get();
     const base = state.profiles.find(p => p.id === state.activeProfileId);
     const used = new Set(state.profiles.map(p => p.color));
-    const color = input.color ?? PROFILE_COLORS.find(c => !used.has(c)) ?? PROFILE_COLORS[state.profiles.length % PROFILE_COLORS.length];
+    const color = safeProfileColor(
+      input.color ?? PROFILE_COLORS.find(c => !used.has(c)) ?? PROFILE_COLORS[state.profiles.length % PROFILE_COLORS.length],
+    );
     const created: LocalProfile = {
       ...DEFAULT_PROFILE,
       bike: { ...(base?.bike ?? DEFAULT_PROFILE.bike) },

@@ -259,7 +259,7 @@ export function WorkoutBuilder({
                     min={20}
                     max={400}
                     value={block.targetValue}
-                    onChange={e => updateBlock(block.id, { targetValue: Number(e.target.value) })}
+                    onChange={e => updateBlock(block.id, { targetValue: Math.max(0, Number(e.target.value)) })}
                     className="h-8 w-20 text-xs"
                     aria-label="Objetivo"
                   />

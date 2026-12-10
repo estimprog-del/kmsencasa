@@ -131,22 +131,22 @@ export function workoutDuration(workout: Workout): number {
 
 /** Vatios objetivo de un bloque según el FTP actual. */
 export function blockTargetWatts(block: WorkoutBlock, ftp: number): number {
-  if (block.targetMode === 'watts') return Math.round(block.targetValue);
-  return Math.round((block.targetValue / 100) * Math.max(1, ftp));
+  if (block.targetMode === 'watts') return Math.max(0, Math.round(block.targetValue));
+  return Math.max(0, Math.round((block.targetValue / 100) * Math.max(1, ftp)));
 }
 
 /** Vatios del objetivo final (rampas) o del inicial si no hay final. */
 export function blockTargetEndWatts(block: WorkoutBlock, ftp: number): number {
   if (block.targetEndValue === undefined) return blockTargetWatts(block, ftp);
-  if (block.targetMode === 'watts') return Math.round(block.targetEndValue);
-  return Math.round((block.targetEndValue / 100) * Math.max(1, ftp));
+  if (block.targetMode === 'watts') return Math.max(0, Math.round(block.targetEndValue));
+  return Math.max(0, Math.round((block.targetEndValue / 100) * Math.max(1, ftp)));
 }
 
 /** Objetivo interpolado dentro de un bloque (0 = inicio, 1 = final). */
 export function blockTargetAt(block: WorkoutBlock, ftp: number, fraction: number): number {
   const start = blockTargetWatts(block, ftp);
   const end = blockTargetEndWatts(block, ftp);
-  return Math.round(start + (end - start) * clamp(fraction, 0, 1));
+  return Math.max(0, Math.round(start + (end - start) * clamp(fraction, 0, 1)));
 }
 
 export interface WorkoutStep {
