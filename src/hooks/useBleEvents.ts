@@ -4,6 +4,7 @@ import { matchButtonMapping } from '@/services/ble/zwift';
 import { useSensorStore } from '@/store/useSensorStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { useSessionStore } from '@/store/useSessionStore';
+import { useLibraryStore } from '@/store/useLibraryStore';
 import { useAppStore } from '@/store/useAppStore';
 
 /**
@@ -35,6 +36,12 @@ export function useBleEvents(): void {
           if (status.kind === 'power') sensors.setExternalPower(null);
           if (status.kind === 'cadence') sensors.setExternalCadence(0);
           if (status.kind === 'hr') sensors.setHeartRate(0);
+        } else {
+          // El logro «Conectado» depende de que haya un sensor emparejado.
+          void useLibraryStore
+            .getState()
+            .refreshAchievements()
+            .catch(() => undefined);
         }
       },
       onLog: entry => {

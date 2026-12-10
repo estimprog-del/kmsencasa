@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import { Mountain, Route, Timer, TrendingDown, TrendingUp } from 'lucide-react';
 import { ElevationSparkline } from '@/components/charts/Sparklines';
-import { HelpTip } from '@/components/ui/HelpTip';
 import { useSessionStore } from '@/store/useSessionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { formatDistance, formatDuration } from '@/lib/utils';
@@ -50,15 +49,11 @@ export function RoutePreviewPanel() {
   }
 
   return (
-    <div className="panel p-4">
+    <div className="panel p-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <Route size={14} className="shrink-0 text-accent" />
           <span className="truncate text-xs font-medium text-slate-200">{route.name}</span>
-          <HelpTip
-            align="left"
-            text="Pendiente actual en ventanas de 100 m y próxima en 250 m. El desnivel y el ETA restantes se calculan hasta el final de la ruta."
-          />
         </div>
         <span className="shrink-0 font-mono text-[10px] text-slate-500">
           {formatDistance(distance, units)} / {formatDistance(route.distance, units)}

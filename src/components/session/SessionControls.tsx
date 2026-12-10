@@ -1,6 +1,5 @@
 import { Flag, Gauge, Minus, Mountain, Pause, Play, Plus, Target, Wind, ZoomIn } from 'lucide-react';
 import { Badge, Button } from '@/components/ui';
-import { HelpTip } from '@/components/ui/HelpTip';
 import { useSessionStore } from '@/store/useSessionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { useSensorStore } from '@/store/useSensorStore';
@@ -37,7 +36,7 @@ export function SessionControls() {
   ];
 
   return (
-    <div className="panel space-y-3 p-4">
+    <div className="panel space-y-3 p-3">
       <div className="grid grid-cols-3 gap-1.5">
         {modes.map(m => {
           const Icon = m.icon;
@@ -63,25 +62,19 @@ export function SessionControls() {
       {controlMode === 'erg' ? (
         <div className="rounded-xl border border-cockpit-700/60 bg-cockpit-850/50 p-3">
           <div className="flex items-center justify-between">
-            <span className="label flex items-center gap-1">
-              Potencia objetivo
-              <HelpTip
-                align="left"
-                text="En ERG el rodillo mantiene estos vatios aunque cambies de cadencia. Usa ±10 W o el deslizador; el entrenamiento también fija el objetivo de cada bloque."
-              />
-            </span>
+            <span className="label">Potencia objetivo</span>
             <span className="font-mono text-[10px] text-slate-500">{powermatch ? `PM ${powerMatchAdj.erg >= 0 ? '+' : ''}${powerMatchAdj.erg} W` : 'ERG'}</span>
           </div>
           <div className="mt-2 flex items-center gap-2">
-            <Button size="icon" variant="secondary" onClick={() => nudgePower(-10)} aria-label="-10 W">
-              <Minus size={15} />
+            <Button size="icon" variant="secondary" className="min-h-[48px] min-w-[48px]" onClick={() => nudgePower(-10)} aria-label="-10 W">
+              <Minus size={18} />
             </Button>
             <div className="numeric flex-1 text-center text-4xl font-bold text-slate-50">
               {targetPower}
               <span className="ml-1 text-sm font-medium text-slate-500">W</span>
             </div>
-            <Button size="icon" variant="secondary" onClick={() => nudgePower(10)} aria-label="+10 W">
-              <Plus size={15} />
+            <Button size="icon" variant="secondary" className="min-h-[48px] min-w-[48px]" onClick={() => nudgePower(10)} aria-label="+10 W">
+              <Plus size={18} />
             </Button>
           </div>
           <input
@@ -98,13 +91,7 @@ export function SessionControls() {
       ) : controlMode === 'sim' ? (
         <div className="rounded-xl border border-cockpit-700/60 bg-cockpit-850/50 p-3">
           <div className="flex items-center justify-between">
-            <span className="label flex items-center gap-1">
-              Pendiente
-              <HelpTip
-                align="left"
-                text="En simulación el rodillo recibe esta pendiente (más rodadura y aerodinámica). En una ruta la marca el recorrido; en modo libre la eliges tú."
-              />
-            </span>
+            <span className="label">Pendiente</span>
             <span className="numeric text-lg font-semibold" style={{ color: gradeColor(grade) }}>
               {formatGrade(grade)}
             </span>
@@ -115,16 +102,36 @@ export function SessionControls() {
             </p>
           ) : (
             <>
-              <input
-                type="range"
-                min={-10}
-                max={20}
-                step={0.5}
-                value={manualGrade}
-                onChange={e => setManualGrade(Number(e.target.value))}
-                className="mt-3"
-                aria-label="Pendiente manual"
-              />
+              <div className="mt-3 flex items-center gap-2">
+                <Button
+                  size="icon"
+                  variant="secondary"
+                  className="min-h-[48px] min-w-[48px]"
+                  onClick={() => setManualGrade(manualGrade - 1)}
+                  aria-label="Bajar pendiente 1%"
+                >
+                  <Minus size={18} />
+                </Button>
+                <input
+                  type="range"
+                  min={-10}
+                  max={20}
+                  step={0.5}
+                  value={manualGrade}
+                  onChange={e => setManualGrade(Number(e.target.value))}
+                  className="flex-1"
+                  aria-label="Pendiente manual"
+                />
+                <Button
+                  size="icon"
+                  variant="secondary"
+                  className="min-h-[48px] min-w-[48px]"
+                  onClick={() => setManualGrade(manualGrade + 1)}
+                  aria-label="Subir pendiente 1%"
+                >
+                  <Plus size={18} />
+                </Button>
+              </div>
               <div className="mt-1 flex justify-between text-[10px] text-slate-600">
                 <span>-10%</span>
                 <span>0%</span>
@@ -136,25 +143,39 @@ export function SessionControls() {
       ) : (
         <div className="rounded-xl border border-cockpit-700/60 bg-cockpit-850/50 p-3">
           <div className="flex items-center justify-between">
-            <span className="label flex items-center gap-1">
-              Nivel de resistencia
-              <HelpTip
-                align="left"
-                text="Nivel fijo de resistencia (0-100%) enviado al rodillo. Útil si tu rodillo no soporta ERG o simulación."
-              />
-            </span>
+            <span className="label">Nivel de resistencia</span>
             <span className="numeric text-lg font-semibold text-slate-100">{resistance}%</span>
           </div>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            step={1}
-            value={resistance}
-            onChange={e => setResistance(Number(e.target.value))}
-            className="mt-3"
-            aria-label="Resistencia"
-          />
+          <div className="mt-3 flex items-center gap-2">
+            <Button
+              size="icon"
+              variant="secondary"
+              className="min-h-[48px] min-w-[48px]"
+              onClick={() => setResistance(resistance - 5)}
+              aria-label="Bajar resistencia 5%"
+            >
+              <Minus size={18} />
+            </Button>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={1}
+              value={resistance}
+              onChange={e => setResistance(Number(e.target.value))}
+              className="flex-1"
+              aria-label="Resistencia"
+            />
+            <Button
+              size="icon"
+              variant="secondary"
+              className="min-h-[48px] min-w-[48px]"
+              onClick={() => setResistance(resistance + 5)}
+              aria-label="Subir resistencia 5%"
+            >
+              <Plus size={18} />
+            </Button>
+          </div>
         </div>
       )}
 

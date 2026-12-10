@@ -32,7 +32,7 @@ export function Footer() {
           </a>
           {visits !== null ? (
             <span className="inline-flex items-center gap-1" title="Visitas anónimas (Abacus)">
-              <Eye size={11} /> {visits.toLocaleString()}
+              <Eye size={11} /> Visitas: {visits.toLocaleString()}
             </span>
           ) : null}
         </div>

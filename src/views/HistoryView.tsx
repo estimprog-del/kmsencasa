@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, Download, FileDown, History, Trash2 } from 'lucide-react';
+import { ArrowLeft, Download, FileDown, History, Play, Trash2, Upload } from 'lucide-react';
 import { Badge, Button, Card, EmptyState, Metric, SectionTitle } from '@/components/ui';
 import { PowerChart } from '@/components/charts/PowerChart';
 import { ZoneBars } from '@/components/charts/ZoneBars';
@@ -8,6 +8,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { useProfileStore } from '@/store/useProfileStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { downloadSession } from '@/services/export';
+import { launchSession } from '@/hooks/useSessionEngine';
 import { timeInPowerZones } from '@/lib/zones';
 import { formatDate, formatDateTime, formatDistance, formatDuration } from '@/lib/utils';
 
@@ -17,6 +18,8 @@ export function HistoryView() {
   const selectedId = useAppStore(s => s.historySessionId);
   const openHistorySession = useAppStore(s => s.openHistorySession);
   const clear = useAppStore(s => s.clearHistorySession);
+  const setView = useAppStore(s => s.setView);
+  const setSettingsSection = useAppStore(s => s.setSettingsSection);
   const toast = useAppStore(s => s.toast);
   const units = useSettingsStore(s => s.settings.units);
   const profileFtp = useProfileStore(s => s.profile.ftp);
@@ -110,8 +113,38 @@ export function HistoryView() {
       >
         Historial
       </SectionTitle>
+
+      {sessions.length > 0 ? (
+        <Card className="grid grid-cols-2 gap-4 p-4 sm:grid-cols-4">
+          <Metric label="Sesiones" value={sessions.length} size="sm" />
+          <Metric label="Distancia total" value={formatDistance(sessions.reduce((a, s) => a + s.distance, 0), units)} size="sm" />
+          <Metric label="Tiempo total" value={formatDuration(sessions.reduce((a, s) => a + s.duration, 0))} size="sm" />
+          <Metric label="TSS acumulado" value={Math.round(sessions.reduce((a, s) => a + (s.tss ?? 0), 0))} size="sm" />
+        </Card>
+      ) : null}
+
       {sessions.length === 0 ? (
-        <EmptyState icon={<History size={24} />} title="Sin sesiones" description="Cuando termines un entrenamiento aparecerá aquí." />
+        <EmptyState
+          icon={<History size={24} />}
+          title="Sin sesiones"
+          description="Cuando completes tu primera sesión, ruta o entrenamiento aparecerá aquí."
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button variant="primary" onClick={() => launchSession({ mode: 'free' })}>
+                <Play size={14} /> Iniciar sesión libre
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setSettingsSection('data');
+                  setView('settings');
+                }}
+              >
+                <Upload size={14} /> Restaurar backup .kmscasa
+              </Button>
+            </div>
+          }
+        />
       ) : (
         <Card className="divide-y divide-cockpit-700/50 p-0">
           {sessions.map(session => (

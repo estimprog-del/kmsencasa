@@ -41,7 +41,7 @@ export function AdBanner({ className = '' }: { className?: string }) {
     }
   }, [allowed, configured, client, slot]);
 
-  if (!allowed) return null;
+  if (!allowed || !configured) return null;
 
   return (
     <div className={`overflow-hidden rounded-2xl border border-cockpit-700/50 bg-cockpit-900/40 px-3 py-2 ${className}`}>
@@ -49,22 +49,16 @@ export function AdBanner({ className = '' }: { className?: string }) {
         <span className="text-[9px] font-medium uppercase tracking-[0.2em] text-slate-600">Publicidad</span>
         <span className="text-[9px] text-slate-700">Google AdSense</span>
       </div>
-      {configured ? (
-        <ins
-          ref={insRef}
-          key={`${client}-${slot}`}
-          className="adsbygoogle block"
-          style={{ display: 'block' }}
-          data-ad-client={client}
-          data-ad-slot={slot}
-          data-ad-format={AD_CONFIG.format}
-          data-full-width-responsive={String(AD_CONFIG.responsive)}
-        />
-      ) : (
-        <div className="flex min-h-[60px] items-center justify-center rounded-xl border border-dashed border-cockpit-600/60 text-[11px] text-slate-600">
-          Espacio reservado · configura tus IDs de AdSense en Ajustes → Privacidad
-        </div>
-      )}
+      <ins
+        ref={insRef}
+        key={`${client}-${slot}`}
+        className="adsbygoogle block"
+        style={{ display: 'block' }}
+        data-ad-client={client}
+        data-ad-slot={slot}
+        data-ad-format={AD_CONFIG.format}
+        data-full-width-responsive={String(AD_CONFIG.responsive)}
+      />
     </div>
   );
 }

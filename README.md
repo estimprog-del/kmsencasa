@@ -30,6 +30,7 @@ Simulador y controlador de rodillos interactivos de ciclismo, 100 % en el navega
 - **Compatibilidad transparente**: detecta navegador, sistema y APIs disponibles, muestra un informe con porcentaje de compatibilidad y recomendaciones.
 - **Ayuda integrada**: pantalla de ayuda completa y botones `?` contextuales en las secciones principales.
 - **Rutas incluidas**: 11 GPX reales en `public/rutas/` (puertos, gran fondos, vueltas) importables con un clic.
+- **Multi-perfil local**: varios ciclistas en el mismo dispositivo (historial, logros, entrenamientos y fantasmas separados; rutas y sensores compartidos), cambio en un clic, pantalla «¿Quién va a rodar hoy?» y PIN opcional de 4 dígitos. Sin cuentas.
 
 ## Stack
 
@@ -49,6 +50,8 @@ npm run smoke    # smoke test del codificador FIT, cifrado, física y rutas
 ```
 
 ## Despliegue en GitHub Pages
+
+La app está publicada en **https://estimprog-del.github.io/kmsencasa/**.
 
 El proyecto ya está preparado:
 

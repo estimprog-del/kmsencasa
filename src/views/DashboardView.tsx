@@ -21,6 +21,7 @@ import { useProfileStore } from '@/store/useProfileStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { useAppStore } from '@/store/useAppStore';
 import { useSessionStore } from '@/store/useSessionStore';
+import { useSensorStore } from '@/store/useSensorStore';
 import { launchSession } from '@/hooks/useSessionEngine';
 import { ACHIEVEMENTS } from '@/data/achievements';
 import { formatDate, formatDistance, formatDuration } from '@/lib/utils';
@@ -35,6 +36,9 @@ export function DashboardView() {
   const setView = useAppStore(s => s.setView);
   const openModal = useAppStore(s => s.openModal);
   const summary = useSessionStore(s => s.summary);
+  const sensorStatuses = useSensorStore(s => s.statuses);
+  const connectedSensors = Object.values(sensorStatuses).filter(s => s.connected).length;
+  const trainerConnected = sensorStatuses.trainer.connected;
 
   const weekAgo = Date.now() - 7 * 24 * 3600 * 1000;
   const week = sessions.filter(s => s.date >= weekAgo && s.completed);
@@ -75,7 +79,7 @@ export function DashboardView() {
               fantasma. Todo se guarda en tu navegador.
             </p>
             <div className="mt-5 flex flex-wrap gap-2">
-              <Button variant="primary" onClick={() => launchSession({ mode: 'free' })}>
+              <Button variant="primary" className="min-h-[48px]" onClick={() => launchSession({ mode: 'free' })}>
                 <Play size={16} /> Sesión libre
               </Button>
               <Button onClick={() => setView('routes')}>
@@ -88,6 +92,14 @@ export function DashboardView() {
                 <Radio size={15} /> Sensores
               </Button>
             </div>
+            <p className="mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-500">
+              <Radio size={12} className={`mt-0.5 shrink-0 ${connectedSensors ? 'text-emerald-400' : 'text-slate-500'}`} />
+              {connectedSensors === 0
+                ? 'Modo simulación listo · Conecta tu rodillo para datos reales'
+                : !trainerConnected
+                  ? `${connectedSensors} sensor${connectedSensors === 1 ? '' : 'es'} conectado${connectedSensors === 1 ? '' : 's'} · Falta el rodillo para controlar la resistencia`
+                  : `Rodillo conectado · ${connectedSensors} sensor${connectedSensors === 1 ? '' : 'es'} en total`}
+            </p>
           </div>
           <div className="grid shrink-0 grid-cols-2 gap-3 text-center sm:grid-cols-4 lg:grid-cols-2">
             <div className="panel-flat px-4 py-3">
@@ -114,7 +126,7 @@ export function DashboardView() {
 
       {/* Stats semana */}
       <section>
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <SectionTitle hint="últimos 7 días" tip="Resumen de las sesiones completadas en los últimos 7 días: distancia, tiempo, desnivel y potencia media.">
             Tu semana
           </SectionTitle>
@@ -141,7 +153,7 @@ export function DashboardView() {
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <div className="space-y-5">
           <section>
-            <div className="mb-3 flex items-center justify-between">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <SectionTitle hint={`${routes.length} rutas`} tip="Las rutas se guardan en IndexedDB. Puedes importar GPX, FIT o TCX y entrenar sobre ellas con mapa y perfil de altitud.">
                 Rutas listas para rodar
               </SectionTitle>
@@ -204,7 +216,7 @@ export function DashboardView() {
 
         <div className="space-y-5">
           <section>
-            <div className="mb-3 flex items-center justify-between">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <SectionTitle tip="Cada sesión terminada se guarda localmente con su telemetría y se puede exportar a TCX o FIT.">Logros</SectionTitle>
               <button onClick={() => setView('achievements')} className="flex items-center gap-1 text-xs text-accent hover:underline">
                 Todos <ArrowRight size={12} />

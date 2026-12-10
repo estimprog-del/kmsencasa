@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import { Activity, Gauge, HeartPulse, Mountain, Timer, Zap } from 'lucide-react';
 import { Metric } from '@/components/ui';
-import { HelpTip } from '@/components/ui/HelpTip';
 import { useSessionStore } from '@/store/useSessionStore';
 import { useSensorStore } from '@/store/useSensorStore';
 import { useProfileStore } from '@/store/useProfileStore';
@@ -65,16 +64,11 @@ export function SessionHud() {
 
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      <div className="panel relative col-span-full overflow-hidden p-5 xl:col-span-2">
+      <div className="panel relative col-span-full overflow-hidden p-4 xl:col-span-2">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <div className="label flex items-center gap-1.5">
               <Zap size={12} /> Potencia
-              <HelpTip
-                align="left"
-                text="Potencia actual del rodillo o del potenciómetro externo. Puedes suavizarla a 3 o 10 segundos para leer mejor los intervalos; la física, NP y las muestras guardadas usan el valor instantáneo."
-                title="Potencia, NP y media"
-              />
             </div>
             <div className="numeric mt-1 text-7xl font-bold leading-none text-slate-50">
               {power}
@@ -108,13 +102,7 @@ export function SessionHud() {
             </div>
           </div>
           <div className="text-right">
-            <div className="label flex items-center justify-end gap-1">
-              W/kg
-              <HelpTip
-                align="right"
-                text="Vatios por kilo de peso del ciclista. Sirve para comparar el esfuerzo relativo, sobre todo en subida."
-              />
-            </div>
+            <div className="label">W/kg</div>
             <div className="numeric text-3xl font-semibold text-slate-100">{wkg.toFixed(2)}</div>
             <div className="mt-1 text-[10px] text-slate-500">FTP {profile.ftp} W</div>
           </div>
@@ -142,13 +130,9 @@ export function SessionHud() {
         </div>
       </div>
 
-      <div className="panel p-4">
+      <div className="panel p-3">
         <div className="label flex items-center gap-1.5">
           <HeartPulse size={12} /> Pulso
-          <HelpTip
-            align="left"
-            text="Frecuencia cardiaca en tiempo real. El color indica la zona calculada con tu FC máxima y de reposo (método Karvonen)."
-          />
         </div>
         <div className="numeric mt-1 text-4xl font-semibold" style={{ color: hrZone?.color ?? '#e2e8f0' }}>
           {hr || '--'}
@@ -163,17 +147,12 @@ export function SessionHud() {
         )}
         <div className="mt-4 space-y-3 border-t border-cockpit-700/60 pt-3">
           <Metric label="Cadencia" value={cadence || '--'} unit="rpm" size="sm" />
-          <Metric label="Marcha" value={`${gearIndex} / ${gearCount}`} size="sm" />
         </div>
       </div>
 
-      <div className="panel p-4">
+      <div className="panel p-3">
         <div className="label flex items-center gap-1.5">
           <Gauge size={12} /> Velocidad
-          <HelpTip
-            align="left"
-            text="Velocidad virtual calculada con tu potencia, la pendiente efectiva, el peso total y la aerodinámica. No es la velocidad real de la rueda."
-          />
         </div>
         <div className="numeric mt-1 text-4xl font-semibold text-slate-100">
           {speed.toFixed(1)}
@@ -191,7 +170,7 @@ export function SessionHud() {
         </div>
       </div>
 
-      <div className="panel col-span-full flex items-center gap-4 overflow-hidden p-4 xl:col-span-4">
+      <div className="panel col-span-full flex items-center gap-4 overflow-hidden p-3 xl:col-span-4">
         <Activity size={16} className="shrink-0 text-accent" />
         <p className="truncate text-xs text-slate-500">
           {simulatedPower

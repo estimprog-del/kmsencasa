@@ -58,6 +58,18 @@ export interface RiderProfile {
   restHr: number;
   heightCm?: number;
   bike: BikeFit;
+  /** Se marca al guardar el perfil; distingue los valores por defecto de los configurados. */
+  configuredAt?: number;
+}
+
+/** Perfil local guardado en el dispositivo (estilo Netflix/Zwift). */
+export interface LocalProfile extends RiderProfile {
+  id: string;
+  color: string;
+  createdAt: number;
+  updatedAt?: number;
+  /** Hash del PIN opcional de 4 dígitos (protección casual, no cifra los datos). */
+  pinHash?: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -92,6 +104,8 @@ export interface Workout {
   description: string;
   blocks: WorkoutBlock[];
   builtin?: boolean;
+  /** Perfil propietario (los entrenamientos oficiales son compartidos). */
+  profileId?: string;
   createdAt: number;
 }
 
@@ -194,6 +208,8 @@ export interface TelemetrySample {
 
 export interface SessionRecord {
   id: string;
+  /** Perfil al que pertenece la sesión. */
+  profileId?: string;
   date: number;
   mode: SessionMode;
   routeId?: string;
@@ -225,7 +241,10 @@ export interface GhostSample {
 }
 
 export interface GhostTrack {
+  /** En la UI es el id real de la ruta; en IndexedDB se guarda como "profileId:routeId". */
   routeId: string;
+  realRouteId?: string;
+  profileId?: string;
   sessionId: string;
   duration: number;
   samples: GhostSample[];
@@ -242,8 +261,11 @@ export type AchievementMetric =
   | 'streakDays'
   | 'sessions'
   | 'maxAvgPower'
+  | 'maxAvgWkg'
   | 'routeCompleted'
-  | 'maxDistanceKm';
+  | 'maxDistanceKm'
+  | 'profileConfigured'
+  | 'sensorConnected';
 
 export interface AchievementDef {
   id: string;
@@ -255,7 +277,10 @@ export interface AchievementDef {
 }
 
 export interface AchievementState {
+  /** En la UI es el id del logro; en IndexedDB es "profileId:achievementId". */
   id: string;
+  achievementId?: string;
+  profileId?: string;
   unlockedAt?: number;
   progress: number;
 }
@@ -304,6 +329,10 @@ export interface BackupPayload {
   version: 1;
   exportedAt: number;
   app: 'KmsEnCasa';
+  /** 'profile' = sólo el perfil activo; 'device' = todos los perfiles del dispositivo. */
+  scope?: 'profile' | 'device';
+  profiles?: LocalProfile[];
+  activeProfileId?: string;
   profile: RiderProfile;
   settings: AppSettings;
   routes: RouteData[];
@@ -339,6 +368,8 @@ export interface EncryptedBackup {
 /* ------------------------------------------------------------------ */
 /* Navegación                                                          */
 /* ------------------------------------------------------------------ */
+
+export type SettingsSection = 'general' | 'gears' | 'sensors' | 'data' | 'privacy' | 'about';
 
 export type AppView =
   | 'dashboard'

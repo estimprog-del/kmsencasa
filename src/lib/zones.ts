@@ -24,7 +24,9 @@ export function powerZones(ftp: number): Zone[] {
   return ranges.map(([min, max, name], i) => ({
     zone: i + 1,
     name,
-    min: Math.round(min * f),
+    // Desde Z2 el límite inferior es +1 W para que no se repita el número
+    // frontera entre dos zonas (110 W no está en Z1 y Z2 a la vez).
+    min: i === 0 ? 0 : Math.round(min * f) + 1,
     max: Math.round(max * f),
     color: POWER_COLORS[i],
   }));
@@ -32,7 +34,10 @@ export function powerZones(ftp: number): Zone[] {
 
 export function zoneForPower(ftp: number, watts: number): Zone {
   const zones = powerZones(ftp);
-  return zones.find(z => watts >= z.min && watts < z.max) ?? zones[zones.length - 1];
+  for (let i = zones.length - 1; i >= 0; i--) {
+    if (watts >= zones[i].min) return zones[i];
+  }
+  return zones[0];
 }
 
 /** Zonas de pulso Z1-Z5 usando el método Karvonen (reserva de frecuencia). */
@@ -49,14 +54,18 @@ export function hrZones(maxHr: number, restHr: number): Zone[] {
     zone: i + 1,
     name,
     min: Math.round(restHr + reserve * min),
-    max: Math.round(restHr + reserve * max),
+    // Z5 nunca debe superar la FC máxima configurada.
+    max: Math.min(maxHr, Math.round(restHr + reserve * max)),
     color: HR_COLORS[i],
   }));
 }
 
 export function zoneForHr(maxHr: number, restHr: number, bpm: number): Zone {
   const zones = hrZones(maxHr, restHr);
-  return zones.find(z => bpm >= z.min && bpm < z.max) ?? (bpm >= maxHr ? zones[zones.length - 1] : zones[0]);
+  for (let i = zones.length - 1; i >= 0; i--) {
+    if (bpm >= zones[i].min) return zones[i];
+  }
+  return zones[0];
 }
 
 /** Reparto de tiempo en zonas para el resumen post-sesión. */

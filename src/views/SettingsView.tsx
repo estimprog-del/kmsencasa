@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Bike,
   Bluetooth,
@@ -42,6 +42,8 @@ import { useProfileStore } from '@/store/useProfileStore';
 import { useConsentStore } from '@/store/useConsentStore';
 import { useLibraryStore } from '@/store/useLibraryStore';
 import { useAppStore } from '@/store/useAppStore';
+import { AutosavePill } from '@/components/ui/AutosavePill';
+import { beep, ensureAudio, speak } from '@/lib/audio';
 import { APP, DEFAULT_GEAR_CONFIG } from '@/config/app';
 import { buildGears } from '@/lib/gears';
 import { powerMatch } from '@/services/ble/powermatch';
@@ -63,10 +65,11 @@ import {
   uploadBackup,
   type DriveFile,
 } from '@/services/drive/googleDrive';
-import { applyBackupPayload, currentBackupPayload } from '@/services/backup/backupData';
+import { applyBackupPayload, currentBackupPayload, type BackupScope } from '@/services/backup/backupData';
 import { downloadBlob, formatDate, readFileAsText } from '@/lib/utils';
+import type { SettingsSection } from '@/types';
 
-type Tab = 'general' | 'gears' | 'sensors' | 'data' | 'privacy' | 'about';
+type Tab = SettingsSection;
 
 const TABS: Array<{ id: Tab; label: string; icon: typeof Settings2 }> = [
   { id: 'general', label: 'General', icon: Settings2 },
@@ -78,12 +81,17 @@ const TABS: Array<{ id: Tab; label: string; icon: typeof Settings2 }> = [
 ];
 
 export function SettingsView() {
-  const [tab, setTab] = useState<Tab>('general');
+  const [tab, setTab] = useState<Tab>(() => useAppStore.getState().settingsSection ?? 'general');
+
+  useEffect(() => {
+    if (useAppStore.getState().settingsSection) useAppStore.getState().setSettingsSection(null);
+  }, []);
+
   return (
     <div className="mx-auto max-w-5xl space-y-5">
       <div>
         <SectionTitle
-          hint="se guardan en tu navegador"
+          hint={<AutosavePill status="saved" />}
           tip="Todos los ajustes se guardan en IndexedDB de este navegador. Puedes exportarlos cifrados desde Datos y backup."
         >
           Ajustes
@@ -133,7 +141,7 @@ function GeneralTab() {
       <Card>
         <CardTitle
           title="Interfaz"
-          subtitle="Idioma y unidades"
+          subtitle="Unidades, vueltas y visualización"
           icon={<Settings2 size={16} />}
           tip="Unidades, auto-lap y escala de la interfaz. La escala es útil en televisores o monitores grandes."
         />
@@ -144,7 +152,7 @@ function GeneralTab() {
               <option value="imperial">Imperial (mi, lb)</option>
             </Select>
           </Field>
-          <Field label="Auto-lap" hint="0 = desactivado">
+          <Field label="Auto-lap" hint="Marca vueltas automáticas en el historial">
             <Select value={settings.autoLapEverySec} onChange={e => update({ autoLapEverySec: Number(e.target.value) })}>
               <option value={0}>Desactivado</option>
               <option value={300}>Cada 5 minutos</option>
@@ -193,15 +201,35 @@ function GeneralTab() {
             label="Avisos por voz"
             description="Anuncia el bloque, los vatios objetivo y el tiempo restante (Web Speech API)."
           />
-          <Field label="Idioma de la voz">
-            <Select
-              value={settings.voiceLanguage}
-              onChange={e => update({ voiceLanguage: e.target.value as 'es' | 'en' })}
-              disabled={!settings.voiceEnabled}
-            >
-              <option value="es">Español</option>
-              <option value="en">English</option>
-            </Select>
+          <Field label="Idioma de la voz" hint="Prueba el pitido y la voz antes de empezar">
+            <div className="flex gap-2">
+              <Select
+                value={settings.voiceLanguage}
+                onChange={e => update({ voiceLanguage: e.target.value as 'es' | 'en' })}
+                className="flex-1"
+              >
+                <option value="es">Español</option>
+                <option value="en">English</option>
+              </Select>
+              <Button
+                size="sm"
+                variant="secondary"
+                className="shrink-0"
+                onClick={() => {
+                  ensureAudio();
+                  beep(880, 120);
+                  speak(
+                    settings.voiceLanguage === 'es'
+                      ? 'Prueba de voz de KmsEnCasa. Objetivo, 200 vatios.'
+                      : 'KmsEnCasa voice test. Target, 200 watts.',
+                    settings.voiceLanguage,
+                    true,
+                  );
+                }}
+              >
+                <Volume2 size={13} /> Probar
+              </Button>
+            </div>
           </Field>
           <Toggle
             checked={settings.keepScreenOn}
@@ -424,9 +452,14 @@ function DataTab() {
   const update = useSettingsStore(s => s.update);
   const resetSettings = useSettingsStore(s => s.reset);
   const resetProfile = useProfileStore(s => s.reset);
+  const profiles = useProfileStore(s => s.profiles);
+  const activeProfileId = useProfileStore(s => s.activeProfileId);
+  const activeProfile = profiles.find(p => p.id === activeProfileId);
   const toast = useAppStore(s => s.toast);
   const openModal = useAppStore(s => s.openModal);
   const library = useLibraryStore();
+
+  const [backupScope, setBackupScope] = useState<BackupScope>('profile');
 
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
@@ -455,8 +488,8 @@ function DataTab() {
     if (!pass) return;
     setBusy('export');
     try {
-      const encrypted = await encryptBackup(currentBackupPayload(), pass);
-      downloadBlob(backupBlob(encrypted), `kmsencasa-${new Date().toISOString().slice(0, 10)}.kmscasa`);
+      const encrypted = await encryptBackup(await currentBackupPayload(backupScope), pass);
+      downloadBlob(backupBlob(encrypted), `kmsencasa-${backupScope}-${new Date().toISOString().slice(0, 10)}.kmscasa`);
       toast('Backup cifrado exportado', 'success');
     } catch (err) {
       toast((err as Error).message, 'error');
@@ -473,8 +506,8 @@ function DataTab() {
     try {
       const encrypted = parseBackupFile(await readFileAsText(file));
       const payload = await decryptBackup(encrypted, pass);
-      await applyBackupPayload(payload);
-      toast('Backup restaurado correctamente', 'success');
+      const result = await applyBackupPayload(payload);
+      toast(`Backup restaurado (${result.scope === 'device' ? 'todo el dispositivo' : 'perfil'})`, 'success');
     } catch (err) {
       toast((err as Error).message, 'error');
     } finally {
@@ -514,9 +547,9 @@ function DataTab() {
     if (!pass) return;
     setBusy('upload');
     try {
-      const encrypted = await encryptBackup(currentBackupPayload(), pass);
+      const encrypted = await encryptBackup(await currentBackupPayload(backupScope), pass);
       const folder = await ensureBackupFolder(driveToken);
-      const name = `KmsEnCasa_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.kmscasa`;
+      const name = `KmsEnCasa_${backupScope}_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.kmscasa`;
       await uploadBackup(driveToken, folder, name, backupBlob(encrypted));
       await refreshDrive(driveToken);
       toast('Backup cifrado subido a Google Drive', 'success');
@@ -536,8 +569,8 @@ function DataTab() {
       const text = await downloadBackup(driveToken, selectedFile);
       const encrypted = parseBackupFile(text);
       const payload = await decryptBackup(encrypted, pass);
-      await applyBackupPayload(payload);
-      toast('Backup de Drive restaurado', 'success');
+      const result = await applyBackupPayload(payload);
+      toast(`Backup de Drive restaurado (${result.scope === 'device' ? 'dispositivo' : 'perfil'})`, 'success');
     } catch (err) {
       toast((err as Error).message, 'error');
     } finally {
@@ -587,6 +620,16 @@ function DataTab() {
           AES-GCM 256 bits + PBKDF2-SHA256 (310.000 iteraciones). La repetición sólo se usa al exportar o subir. Si olvidas la
           contraseña, el backup será irrecuperable: guárdala en un gestor de contraseñas.
         </p>
+        <Field
+          label="Alcance del backup"
+          hint="Se aplica al exportar y al subir a Drive. Al importar se usa el alcance guardado dentro del archivo."
+          className="mt-3"
+        >
+          <Select value={backupScope} onChange={e => setBackupScope(e.target.value as BackupScope)}>
+            <option value="profile">Perfil activo ({activeProfile?.name ?? 'sin perfil'})</option>
+            <option value="device">Todo el dispositivo ({profiles.length} perfiles)</option>
+          </Select>
+        </Field>
       </Card>
 
       <div className="grid gap-5 lg:grid-cols-2">
@@ -608,8 +651,11 @@ function DataTab() {
             />
           </div>
           <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
-            Incluye perfil, ajustes, rutas, entrenamientos, historial, logros y fantasmas. Guárdalo donde quieras: sólo tú
-            puedes abrirlo. <strong className="text-amber-300/80">Restaurar un backup sustituye todos los datos actuales.</strong>
+            El backup de perfil incluye su historial, logros, entrenamientos y fantasmas (las rutas son compartidas). El
+            completo incluye todos los perfiles del dispositivo. Guárdalo donde quieras: sólo tú puedes abrirlo.{' '}
+            <strong className="text-amber-300/80">
+              Restaurar sustituye los datos del alcance correspondiente (un perfil o todo el dispositivo).
+            </strong>
           </p>
         </Card>
 

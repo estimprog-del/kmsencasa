@@ -9,8 +9,10 @@ import type {
 import { createSampleRoutes } from '@/data/routes';
 import { createBuiltInWorkouts } from '@/data/workouts';
 import { evaluateAchievements } from '@/data/achievements';
+import { ACTIVE_PROFILE_KEY } from '@/data/defaultProfile';
+import { useProfileStore } from './useProfileStore';
+import { useSensorStore } from './useSensorStore';
 import {
-  clearLibrary,
   deleteRoute,
   deleteSession,
   deleteWorkout,
@@ -19,13 +21,93 @@ import {
   getAllRoutes,
   getAllSessions,
   getAllWorkouts,
-  getGhost,
   putAchievements,
   putGhost,
   putRoute,
   putSession,
   putWorkout,
 } from '@/services/storage/db';
+
+/** Contexto del ciclista que no se puede deducir del historial de sesiones. */
+function achievementContext() {
+  const profile = useProfileStore.getState().profile;
+  const statuses = useSensorStore.getState().statuses;
+  return {
+    weightKg: profile.weightKg,
+    profileConfigured: !!profile.configuredAt && profile.ftp > 0 && profile.weightKg > 0,
+    sensorConnected: Object.values(statuses).some(s => s.connected),
+  };
+}
+
+function activeProfileId(): string {
+  const fromStore = useProfileStore.getState().activeProfileId;
+  if (fromStore) return fromStore;
+  try {
+    return localStorage.getItem(ACTIVE_PROFILE_KEY) ?? 'default';
+  } catch {
+    return 'default';
+  }
+}
+
+function baseAchievementId(achievement: AchievementState): string {
+  if (achievement.achievementId) return achievement.achievementId;
+  const idx = achievement.id.indexOf(':');
+  return idx >= 0 ? achievement.id.slice(idx + 1) : achievement.id;
+}
+
+function mapAchievement(achievement: AchievementState): AchievementState {
+  return { id: baseAchievementId(achievement), progress: achievement.progress, unlockedAt: achievement.unlockedAt };
+}
+
+function storedAchievement(achievement: AchievementState, profileId: string): AchievementState {
+  return {
+    ...achievement,
+    id: `${profileId}:${achievement.id}`,
+    achievementId: achievement.id,
+    profileId,
+  };
+}
+
+function realRouteId(ghost: GhostTrack): string {
+  if (ghost.realRouteId) return ghost.realRouteId;
+  const idx = ghost.routeId.indexOf(':');
+  return idx >= 0 ? ghost.routeId.slice(idx + 1) : ghost.routeId;
+}
+
+function mapGhost(ghost: GhostTrack): GhostTrack {
+  return { ...ghost, routeId: realRouteId(ghost) };
+}
+
+function storedGhost(ghost: GhostTrack, profileId: string): GhostTrack {
+  return { ...ghost, routeId: `${profileId}:${ghost.routeId}`, realRouteId: ghost.routeId, profileId };
+}
+
+function belongsTo(recordProfileId: string | undefined, profileId: string): boolean {
+  return (recordProfileId ?? 'default') === profileId;
+}
+
+async function loadScopedData(profileId: string) {
+  const [workoutsRaw, sessionsRaw, achievementsRaw, ghostsRaw] = await Promise.all([
+    getAllWorkouts(),
+    getAllSessions(),
+    getAllAchievements(),
+    getAllGhosts(),
+  ]);
+  return {
+    workouts: workoutsRaw
+      .filter(w => w.builtin || belongsTo(w.profileId, profileId))
+      .sort((a, b) => Number(!!b.builtin) - Number(!!a.builtin) || a.name.localeCompare(b.name)),
+    sessions: sessionsRaw
+      .filter(s => belongsTo(s.profileId, profileId))
+      .sort((a, b) => b.date - a.date),
+    achievements: achievementsRaw.filter(a => belongsTo(a.profileId, profileId)).map(mapAchievement),
+    ghosts: ghostsRaw.filter(g => belongsTo(g.profileId, profileId)).map(mapGhost),
+  };
+}
+
+async function persistAchievements(list: AchievementState[], profileId: string): Promise<void> {
+  await putAchievements(list.map(a => storedAchievement(a, profileId)));
+}
 
 interface LibraryState {
   routes: RouteData[];
@@ -35,6 +117,7 @@ interface LibraryState {
   ghosts: GhostTrack[];
   hydrated: boolean;
   hydrate: () => Promise<void>;
+  reloadForActiveProfile: () => Promise<void>;
   addRoute: (route: RouteData) => Promise<void>;
   removeRoute: (id: string) => Promise<void>;
   addWorkout: (workout: Workout) => Promise<void>;
@@ -44,13 +127,6 @@ interface LibraryState {
   saveGhost: (ghost: GhostTrack) => Promise<void>;
   ghostForRoute: (routeId: string) => GhostTrack | undefined;
   refreshAchievements: () => Promise<AchievementState[]>;
-  replaceAll: (data: {
-    routes: RouteData[];
-    workouts: Workout[];
-    sessions: SessionRecord[];
-    achievements: AchievementState[];
-    ghosts: GhostTrack[];
-  }) => Promise<void>;
 }
 
 export const useLibraryStore = create<LibraryState>()((set, get) => ({
@@ -60,6 +136,7 @@ export const useLibraryStore = create<LibraryState>()((set, get) => ({
   achievements: [],
   ghosts: [],
   hydrated: false,
+
   hydrate: async () => {
     if (get().hydrated) return;
     let routes = await getAllRoutes();
@@ -68,80 +145,87 @@ export const useLibraryStore = create<LibraryState>()((set, get) => ({
       await Promise.all(routes.map(r => putRoute(r)));
     }
     let workouts = await getAllWorkouts();
-    if (!workouts.length) {
-      workouts = createBuiltInWorkouts();
-      await Promise.all(workouts.map(w => putWorkout(w)));
+    if (!workouts.some(w => w.builtin)) {
+      const builtins = createBuiltInWorkouts();
+      await Promise.all(builtins.map(w => putWorkout(w)));
     }
-    const sessions = await getAllSessions();
-    const achievements = evaluateAchievements(sessions, await getAllAchievements());
-    await putAchievements(achievements);
-    const ghosts = await getAllGhosts();
+    const profileId = activeProfileId();
+    const data = await loadScopedData(profileId);
+    const achievements = evaluateAchievements(data.sessions, data.achievements, achievementContext());
+    await persistAchievements(achievements, profileId);
     set({
       routes: routes.sort((a, b) => a.name.localeCompare(b.name)),
-      workouts: workouts.sort((a, b) => Number(!!b.builtin) - Number(!!a.builtin) || a.name.localeCompare(b.name)),
-      sessions,
+      ...data,
       achievements,
-      ghosts,
       hydrated: true,
     });
   },
+
+  reloadForActiveProfile: async () => {
+    const profileId = activeProfileId();
+    const data = await loadScopedData(profileId);
+    const achievements = evaluateAchievements(data.sessions, data.achievements, achievementContext());
+    await persistAchievements(achievements, profileId);
+    set({ ...data, achievements });
+  },
+
   addRoute: async route => {
     await putRoute(route);
     set({ routes: [...get().routes.filter(r => r.id !== route.id), route].sort((a, b) => a.name.localeCompare(b.name)) });
   },
+
   removeRoute: async id => {
     await deleteRoute(id);
     set({ routes: get().routes.filter(r => r.id !== id) });
   },
+
   addWorkout: async workout => {
-    await putWorkout(workout);
-    set({ workouts: [...get().workouts.filter(w => w.id !== workout.id), workout] });
+    const profileId = activeProfileId();
+    const stored: Workout = workout.builtin ? workout : { ...workout, profileId };
+    await putWorkout(stored);
+    set({
+      workouts: [...get().workouts.filter(w => w.id !== stored.id), stored].sort(
+        (a, b) => Number(!!b.builtin) - Number(!!a.builtin) || a.name.localeCompare(b.name),
+      ),
+    });
   },
+
   removeWorkout: async id => {
     await deleteWorkout(id);
     set({ workouts: get().workouts.filter(w => w.id !== id) });
   },
+
   addSession: async session => {
-    await putSession(session);
-    const sessions = [session, ...get().sessions].sort((a, b) => b.date - a.date);
-    const achievements = evaluateAchievements(sessions, get().achievements);
-    await putAchievements(achievements);
+    const profileId = activeProfileId();
+    const stored: SessionRecord = { ...session, profileId };
+    await putSession(stored);
+    const sessions = [stored, ...get().sessions].sort((a, b) => b.date - a.date);
+    const achievements = evaluateAchievements(sessions, get().achievements, achievementContext());
+    await persistAchievements(achievements, profileId);
     set({ sessions, achievements });
   },
+
   removeSession: async id => {
     await deleteSession(id);
-    const sessions = get().sessions.filter(s => s.id !== id);
-    set({ sessions });
+    set({ sessions: get().sessions.filter(s => s.id !== id) });
   },
+
   saveGhost: async ghost => {
-    await putGhost(ghost);
+    const profileId = activeProfileId();
+    const stored = storedGhost(ghost, profileId);
+    await putGhost(stored);
     const existing = get().ghosts.find(g => g.routeId === ghost.routeId);
     if (existing && existing.duration <= ghost.duration) return;
     set({ ghosts: [...get().ghosts.filter(g => g.routeId !== ghost.routeId), ghost] });
   },
+
   ghostForRoute: routeId => get().ghosts.find(g => g.routeId === routeId),
+
   refreshAchievements: async () => {
-    const achievements = evaluateAchievements(get().sessions, get().achievements);
-    await putAchievements(achievements);
+    const profileId = activeProfileId();
+    const achievements = evaluateAchievements(get().sessions, get().achievements, achievementContext());
+    await persistAchievements(achievements, profileId);
     set({ achievements });
     return achievements;
   },
-  replaceAll: async data => {
-    // Restaurar un backup sustituye la biblioteca actual (no mezcla datos).
-    await clearLibrary();
-    for (const r of data.routes) await putRoute(r);
-    for (const w of data.workouts) await putWorkout(w);
-    for (const s of data.sessions) await putSession(s);
-    for (const g of data.ghosts) await putGhost(g);
-    await putAchievements(data.achievements);
-    set({
-      routes: data.routes,
-      workouts: data.workouts,
-      sessions: data.sessions,
-      achievements: data.achievements,
-      ghosts: data.ghosts,
-    });
-  },
 }));
-
-export { getGhost };

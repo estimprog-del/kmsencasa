@@ -1,30 +1,45 @@
-import { Award, Lock, Trophy } from 'lucide-react';
+import { Award, ChevronRight, Lock, Trophy } from 'lucide-react';
 import { Badge, Card, ProgressBar, SectionTitle } from '@/components/ui';
 import { ACHIEVEMENTS, computeAchievementStats } from '@/data/achievements';
 import { useLibraryStore } from '@/store/useLibraryStore';
+import { useAppStore } from '@/store/useAppStore';
 import { formatDate } from '@/lib/utils';
+import type { AchievementMetric, AppView } from '@/types';
+
+function destinationFor(metric: AchievementMetric): { view?: AppView; sensors?: boolean } {
+  switch (metric) {
+    case 'profileConfigured':
+      return { view: 'profile' };
+    case 'sensorConnected':
+      return { sensors: true };
+    case 'routeCompleted':
+      return { view: 'routes' };
+    default:
+      return { view: 'history' };
+  }
+}
 
 export function AchievementsView() {
   const sessions = useLibraryStore(s => s.sessions);
   const achievements = useLibraryStore(s => s.achievements);
+  const setView = useAppStore(s => s.setView);
+  const openModal = useAppStore(s => s.openModal);
   const stats = computeAchievementStats(sessions);
   const unlocked = achievements.filter(a => a.unlockedAt).length;
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <SectionTitle
-            hint={`${unlocked}/${ACHIEVEMENTS.length} desbloqueados`}
-            tip="Medallas que se desbloquean con tu historial local: distancia, desnivel, racha de días, sesiones y potencia media."
-          >
-            Logros
-          </SectionTitle>
-          <p className="text-xs text-slate-500">Medallas locales guardadas en tu navegador. Sin cuentas ni servidores.</p>
-        </div>
-        <div className="flex items-center gap-2 rounded-xl border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-amber-200">
-          <Trophy size={15} /> {unlocked} medallas
-        </div>
+      <div>
+        <SectionTitle
+          hint={`${unlocked}/${ACHIEVEMENTS.length} desbloqueados`}
+          tip="Medallas que se desbloquean con tu historial local: distancia, desnivel, racha de días, sesiones y potencia relativa."
+        >
+          Logros
+        </SectionTitle>
+        <p className="text-xs text-slate-500">
+          Medallas locales guardadas en tu navegador. Sin cuentas ni servidores. Pulsa una medalla pendiente para ir a donde
+          se consigue.
+        </p>
       </div>
 
       <Card className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -51,10 +66,33 @@ export function AchievementsView() {
           const state = achievements.find(a => a.id === def.id);
           const isUnlocked = !!state?.unlockedAt;
           const progress = state?.progress ?? 0;
+          const pct = Math.round(progress * 100);
+          const destination = destinationFor(def.metric);
+          const go = () => {
+            if (isUnlocked) return;
+            if (destination.sensors) openModal('sensors');
+            else if (destination.view) setView(destination.view);
+          };
           return (
             <Card
               key={def.id}
-              className={`relative overflow-hidden transition-colors ${isUnlocked ? 'border-amber-500/25' : 'opacity-90'}`}
+              onClick={isUnlocked ? undefined : go}
+              role={isUnlocked ? undefined : 'button'}
+              tabIndex={isUnlocked ? undefined : 0}
+              onKeyDown={
+                isUnlocked
+                  ? undefined
+                  : e => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        go();
+                      }
+                    }
+              }
+              aria-label={isUnlocked ? undefined : `Ir a la sección para conseguir ${def.name}`}
+              className={`relative overflow-hidden transition-colors ${
+                isUnlocked ? 'border-amber-500/25' : 'cursor-pointer opacity-90 hover:border-accent/40 hover:opacity-100'
+              }`}
             >
               {isUnlocked ? <div className="absolute right-0 top-0 h-24 w-24 rounded-full bg-amber-500/5 blur-2xl" /> : null}
               <div className="relative flex items-start gap-3">
@@ -73,17 +111,21 @@ export function AchievementsView() {
                   <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">{def.description}</p>
                   <ProgressBar
                     className="mt-2"
-                    value={progress * 100}
+                    value={pct}
                     max={100}
                     height={5}
                     color={isUnlocked ? '#eab308' : '#22d3ee'}
                   />
-                  <div className="mt-1 flex items-center justify-between text-[10px]">
-                    <span className="text-slate-600">{Math.round(progress * 100)}%</span>
+                  <div className="mt-1 flex items-center justify-between gap-2 text-[10px]">
+                    <span className="text-slate-600">
+                      {isUnlocked ? 'Conseguido' : pct === 0 ? 'Sin iniciar' : `En progreso · ${pct}%`}
+                    </span>
                     {state?.unlockedAt ? (
                       <Badge tone="warning">{formatDate(state.unlockedAt)}</Badge>
                     ) : (
-                      <span className="text-slate-600">en progreso</span>
+                      <span className="flex items-center gap-0.5 text-accent/80">
+                        Ir <ChevronRight size={10} />
+                      </span>
                     )}
                   </div>
                 </div>
@@ -91,6 +133,12 @@ export function AchievementsView() {
             </Card>
           );
         })}
+      </div>
+
+      <div className="flex items-center gap-2 rounded-2xl border border-cockpit-700/50 bg-cockpit-900/40 p-4 text-[11px] text-slate-500">
+        <Trophy size={14} className="text-amber-300" />
+        {unlocked} de {ACHIEVEMENTS.length} medallas conseguidas. Se recalculan al terminar cada sesión, al guardar tu perfil
+        y al conectar un sensor.
       </div>
     </div>
   );

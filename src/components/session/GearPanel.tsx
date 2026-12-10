@@ -1,6 +1,5 @@
 import { ChevronDown, ChevronUp, Cog } from 'lucide-react';
 import { Badge } from '@/components/ui';
-import { HelpTip } from '@/components/ui/HelpTip';
 import { useSessionStore } from '@/store/useSessionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { gearLabel } from '@/lib/gears';
@@ -16,14 +15,10 @@ export function GearPanel() {
   const gear = gearAtIndex(buildGears(config), gearIndex);
 
   return (
-    <div className="panel p-4">
+    <div className="panel p-3">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
           <Cog size={13} /> Marchas virtuales
-          <HelpTip
-            align="left"
-            text="La marcha 1 es la más blanda y la 24 la más dura. Cada cambio ajusta el desarrollo y la resistencia efectiva enviada al rodillo."
-          />
         </div>
         <Badge tone="accent">1×{gearCount}</Badge>
       </div>

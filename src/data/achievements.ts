@@ -28,7 +28,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'first-pass',
-    name: 'Primer Puerto Completado',
+    name: 'Primer Puerto',
     description: 'Completa una ruta con más de 500 m de desnivel.',
     icon: '🏔️',
     metric: 'routeCompleted',
@@ -67,14 +67,44 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     threshold: 50,
   },
   {
-    id: 'strong-250',
+    id: 'strong-wkg',
     name: 'Motor diésel',
-    description: 'Promedia más de 250 W en una sesión.',
+    description: 'Promedia más de 3,0 W/kg en una sesión.',
     icon: '⚡',
-    metric: 'maxAvgPower',
-    threshold: 250,
+    metric: 'maxAvgWkg',
+    threshold: 3,
+  },
+  {
+    id: 'first-pedal',
+    name: 'Primera pedalada',
+    description: 'Completa tu primera sesión.',
+    icon: '🚴‍♂️',
+    metric: 'sessions',
+    threshold: 1,
+  },
+  {
+    id: 'profile-ready',
+    name: 'A punto',
+    description: 'Configura tu FTP y tu peso en el perfil.',
+    icon: '⚙️',
+    metric: 'profileConfigured',
+    threshold: 1,
+  },
+  {
+    id: 'first-sensor',
+    name: 'Conectado',
+    description: 'Empareja tu primer sensor BLE.',
+    icon: '📡',
+    metric: 'sensorConnected',
+    threshold: 1,
   },
 ];
+
+export interface AchievementContext {
+  weightKg?: number;
+  profileConfigured?: boolean;
+  sensorConnected?: boolean;
+}
 
 export interface AchievementStats {
   totalDistanceKm: number;
@@ -82,18 +112,26 @@ export interface AchievementStats {
   streakDays: number;
   sessions: number;
   maxAvgPower: number;
+  maxAvgWkg: number;
   routeCompleted: number;
   maxDistanceKm: number;
+  profileConfigured: number;
+  sensorConnected: number;
 }
 
-/** Calcula el progreso actual a partir del historial. */
-export function computeAchievementStats(sessions: SessionRecord[]): AchievementStats {
+/** Calcula el progreso actual a partir del historial y del contexto del ciclista. */
+export function computeAchievementStats(
+  sessions: SessionRecord[],
+  context: AchievementContext = {},
+): AchievementStats {
   const completed = sessions.filter(s => s.completed);
   const totalDistanceKm = completed.reduce((a, s) => a + s.distance, 0) / 1000;
   const totalElevationM = completed.reduce((a, s) => a + s.elevationGain, 0);
   const maxAvgPower = completed.reduce((a, s) => Math.max(a, s.avgPower), 0);
   const maxDistanceKm = completed.reduce((a, s) => Math.max(a, s.distance / 1000), 0);
   const routeCompleted = completed.filter(s => s.mode === 'route' && s.elevationGain > 500).length;
+  const weight = context.weightKg && context.weightKg > 0 ? context.weightKg : 0;
+  const maxAvgWkg = weight ? completed.reduce((a, s) => Math.max(a, s.avgPower / weight), 0) : 0;
 
   const days = new Set(completed.map(s => new Date(s.date).toDateString()));
   let streak = 0;
@@ -112,8 +150,11 @@ export function computeAchievementStats(sessions: SessionRecord[]): AchievementS
     streakDays: streak,
     sessions: completed.length,
     maxAvgPower: Math.round(maxAvgPower),
+    maxAvgWkg: Math.round(maxAvgWkg * 10) / 10,
     routeCompleted,
     maxDistanceKm: Math.round(maxDistanceKm * 10) / 10,
+    profileConfigured: context.profileConfigured ? 1 : 0,
+    sensorConnected: context.sensorConnected ? 1 : 0,
   };
 }
 
@@ -121,15 +162,19 @@ export function computeAchievementStats(sessions: SessionRecord[]): AchievementS
 export function evaluateAchievements(
   sessions: SessionRecord[],
   previous: AchievementState[] = [],
+  context: AchievementContext = {},
 ): AchievementState[] {
-  const stats = computeAchievementStats(sessions);
+  const stats = computeAchievementStats(sessions, context);
   const prevMap = new Map(previous.map(a => [a.id, a]));
   return ACHIEVEMENTS.map(def => {
     const prev = prevMap.get(def.id);
     const raw = stats[def.metric as keyof AchievementStats] ?? 0;
-    const progress = Math.min(1, raw / def.threshold);
-    const unlocked = prev?.unlockedAt ?? (progress >= 1 ? Date.now() : undefined);
-    return { id: def.id, progress, unlockedAt: unlocked };
+    const ratio = def.threshold > 0 ? raw / def.threshold : 0;
+    const unlockedAt = prev?.unlockedAt ?? (ratio >= 1 ? Date.now() : undefined);
+    // Una medalla ya conseguida permanece al 100 % aunque el contexto cambie
+    // (por ejemplo, un sensor desconectado después).
+    const progress = unlockedAt ? 1 : Math.min(1, Math.max(0, ratio));
+    return { id: def.id, progress, unlockedAt };
   });
 }
 

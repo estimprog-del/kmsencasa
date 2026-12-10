@@ -4,6 +4,7 @@ import { useSettingsStore } from '@/store/useSettingsStore';
 import { useLibraryStore } from '@/store/useLibraryStore';
 import { useAppStore } from '@/store/useAppStore';
 import { powerMatch } from '@/services/ble/powermatch';
+import { migrateToMultiProfile } from '@/services/profiles/migration';
 
 /**
  * Carga perfil, ajustes y biblioteca desde IndexedDB antes de pintar la app.
@@ -25,17 +26,51 @@ export function useBootstrap(): boolean {
           .getState()
           .toast('No se pudieron cargar todos los datos locales; se usarán valores por defecto.', 'warning');
       });
-    void Promise.all([
-      safe(hydrateProfile(), 'el perfil'),
-      safe(hydrateSettings(), 'los ajustes'),
-      safe(hydrateLibrary(), 'la biblioteca'),
-    ]).then(() => {
+    void (async () => {
+      try {
+        await migrateToMultiProfile();
+      } catch (err) {
+        console.error('Migración multi-perfil fallida', err);
+        useAppStore.getState().toast('No se pudo migrar el perfil local; se usarán valores por defecto.', 'warning');
+      }
+      await Promise.all([safe(hydrateProfile(), 'el perfil'), safe(hydrateSettings(), 'los ajustes')]);
+      await safe(hydrateLibrary(), 'la biblioteca');
+      try {
+        await useLibraryStore.getState().refreshAchievements();
+      } catch (err) {
+        console.error('No se pudieron recalcular los logros', err);
+      }
       if (mounted) setReady(true);
-    });
+    })();
     return () => {
       mounted = false;
     };
   }, [hydrateProfile, hydrateSettings, hydrateLibrary]);
+
+  // Al cambiar de perfil se recarga su biblioteca; al editar FTP/peso se
+  // recalculan los logros que dependen del perfil.
+  useEffect(() => {
+    const unsubscribe = useProfileStore.subscribe((state, previous) => {
+      if (state.activeProfileId !== previous.activeProfileId) {
+        void useLibraryStore
+          .getState()
+          .reloadForActiveProfile()
+          .catch(() => undefined);
+        return;
+      }
+      if (
+        state.profile.ftp !== previous.profile.ftp ||
+        state.profile.weightKg !== previous.profile.weightKg ||
+        state.profile.configuredAt !== previous.profile.configuredAt
+      ) {
+        void useLibraryStore
+          .getState()
+          .refreshAchievements()
+          .catch(() => undefined);
+      }
+    });
+    return unsubscribe;
+  }, []);
 
   useEffect(() => {
     powerMatch.setEnabled(powerMatchEnabled);

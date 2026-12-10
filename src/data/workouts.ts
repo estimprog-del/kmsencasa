@@ -79,7 +79,8 @@ export function createBuiltInWorkouts(): Workout[] {
     {
       id: 'builtin-z2',
       name: 'Rodaje Regenerativo Z2',
-      description: 'Una hora continua en Z2 para construir base aeróbica sin acumular fatiga.',
+      description:
+        'Una hora continua en Z2 más calentamiento y vuelta a la calma (10 minutos extra) para construir base aeróbica sin acumular fatiga.',
       builtin: true,
       createdAt: now,
       blocks: [
@@ -162,6 +163,22 @@ export function workoutSteps(workout: Workout): WorkoutStep[] {
     acc += block.duration;
     return { blockIndex, block, startSec, endSec: acc };
   });
+}
+
+/** Intensidad media (IF) del entrenamiento para el FTP actual. */
+export function workoutIntensity(workout: Workout, ftp: number): number {
+  const total = workoutDuration(workout);
+  if (!total) return 0;
+  const weighted = workout.blocks.reduce((acc, b) => {
+    const pct = b.targetMode === 'ftp' ? b.targetValue : (b.targetValue / Math.max(1, ftp)) * 100;
+    return acc + (pct / 100) ** 2 * b.duration;
+  }, 0);
+  return Math.sqrt(weighted / total);
+}
+
+/** TSS estimado del entrenamiento para el FTP actual. */
+export function workoutTss(workout: Workout, ftp: number): number {
+  return Math.round((workoutDuration(workout) / 3600) * 100 * workoutIntensity(workout, ftp) ** 2);
 }
 
 export function stepAtTime(workout: Workout, elapsed: number): { step: WorkoutStep; stepElapsed: number } | null {

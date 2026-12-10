@@ -5,7 +5,6 @@ import {
   LayoutDashboard,
   Map as MapIcon,
   Mountain,
-  Pause,
   Play,
   Radio,
   Square,
@@ -36,7 +35,6 @@ export function SessionTopBar() {
   const elapsed = useSessionStore(s => s.elapsed);
   const distance = useSessionStore(s => s.distance);
   const paused = useSessionStore(s => s.paused);
-  const togglePause = useSessionStore(s => s.togglePause);
   const view = useSessionStore(s => s.view);
   const setView = useSessionStore(s => s.setView);
   const resetSession = useSessionStore(s => s.resetSession);
@@ -55,9 +53,9 @@ export function SessionTopBar() {
             <Badge tone={mode === 'route' ? 'accent' : mode === 'workout' ? 'warning' : 'neutral'}>{modeLabel}</Badge>
             <span className="truncate text-sm font-semibold text-slate-100">{title}</span>
           </div>
-          <div className="mt-0.5 flex items-center gap-3 font-mono text-[11px] text-slate-500">
-            <span className="text-slate-300">{formatDuration(elapsed)}</span>
-            <span>{formatDistance(distance, units)}</span>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+            <span className="numeric text-xl font-bold leading-none text-slate-100">{formatDuration(elapsed)}</span>
+            <span className="font-mono">{formatDistance(distance, units)}</span>
             <span className={cn('flex items-center gap-1', paused ? 'text-amber-300' : 'text-emerald-400')}>
               <span className={cn('h-1.5 w-1.5 rounded-full', paused ? 'bg-amber-400' : 'animate-pulse bg-emerald-400')} />
               {paused ? 'Pausa' : 'En marcha'}
@@ -95,10 +93,6 @@ export function SessionTopBar() {
         </div>
 
         <div className="flex items-center gap-1.5">
-          <Button variant={paused ? 'success' : 'secondary'} size="sm" onClick={togglePause} aria-label={paused ? 'Reanudar sesión' : 'Pausar sesión'}>
-            {paused ? <Play size={14} /> : <Pause size={14} />}
-            <span className="hidden sm:inline">{paused ? 'Reanudar' : 'Pausa'}</span>
-          </Button>
           <Button variant="danger" size="sm" onClick={() => setFinishOpen(true)} aria-label="Terminar sesión">
             <Square size={13} /> <span className="hidden sm:inline">Terminar</span>
           </Button>

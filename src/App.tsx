@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
 import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
+import { ProfileGate } from '@/components/profiles/ProfileGate';
 import { DashboardView } from '@/views/DashboardView';
 import { WorkoutsView } from '@/views/WorkoutsView';
 import { AchievementsView } from '@/views/AchievementsView';
@@ -103,6 +104,7 @@ export default function App() {
       <AppShell>
         <Suspense fallback={<ViewFallback />}>{renderView(view)}</Suspense>
       </AppShell>
+      <ProfileGate />
     </ErrorBoundary>
   );
 }

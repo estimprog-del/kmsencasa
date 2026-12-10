@@ -1,13 +1,15 @@
 import { useRef, useState } from 'react';
-import { FileUp, MapPin, Search, Trash2, UploadCloud } from 'lucide-react';
+import { FileUp, Loader2, MapPin, Search, Trash2, UploadCloud } from 'lucide-react';
 import { Button, Card, EmptyState, Modal, SectionTitle, TextInput } from '@/components/ui';
+import { ElevationSparkline } from '@/components/charts/Sparklines';
 import { RouteCard } from '@/components/routes/RouteCard';
 import { useLibraryStore } from '@/store/useLibraryStore';
 import { useAppStore } from '@/store/useAppStore';
+import { useSettingsStore } from '@/store/useSettingsStore';
 import { launchSession } from '@/hooks/useSessionEngine';
 import { importRouteFile } from '@/services/parsers';
 import { BUNDLED_GPX_FILES } from '@/data/bundledGpx';
-import { cn } from '@/lib/utils';
+import { cn, formatDistance } from '@/lib/utils';
 import type { RouteData } from '@/types';
 
 /** Evita nombres duplicados y sustituye nombres genéricos del GPX por el del archivo. */
@@ -22,39 +24,49 @@ function uniqueRouteName(preferred: string, fileName: string, existing: Set<stri
   return next;
 }
 
+function displayRouteName(route: RouteData, fileName: string): string {
+  const base = fileName.replace(/\.[^.]+$/, '').trim();
+  return !route.name.trim() || /^nuevo archivo/i.test(route.name) ? base : route.name;
+}
+
+interface BundledEntry {
+  fileName: string;
+  route: RouteData;
+}
+
 export function RoutesView() {
   const routes = useLibraryStore(s => s.routes);
   const addRoute = useLibraryStore(s => s.addRoute);
   const removeRoute = useLibraryStore(s => s.removeRoute);
   const toast = useAppStore(s => s.toast);
+  const units = useSettingsStore(s => s.settings.units);
   const [query, setQuery] = useState('');
   const [dragging, setDragging] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importStatus, setImportStatus] = useState('');
-  const [loadingBundled, setLoadingBundled] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<RouteData | null>(null);
+  const [bundledOpen, setBundledOpen] = useState(false);
+  const [bundledLoading, setBundledLoading] = useState(false);
+  const [bundledImporting, setBundledImporting] = useState(false);
+  const [bundledRoutes, setBundledRoutes] = useState<BundledEntry[]>([]);
+  const [bundledSelected, setBundledSelected] = useState<Set<string>>(new Set());
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const filtered = routes.filter(r => r.name.toLowerCase().includes(query.toLowerCase()));
 
-  const importBundled = async () => {
-    setLoadingBundled(true);
-    try {
-      const files: File[] = [];
-      for (const name of BUNDLED_GPX_FILES) {
-        const url = new URL(`rutas/${name}`, document.baseURI).toString();
-        const res = await fetch(url);
-        if (!res.ok) continue;
-        const text = await res.text();
-        files.push(new File([text], name, { type: 'application/gpx+xml' }));
-      }
-      if (!files.length) throw new Error('No se encontraron las rutas incluidas.');
-      await handleFiles(files);
-    } catch (err) {
-      toast((err as Error).message, 'error');
-    } finally {
-      setLoadingBundled(false);
+  const addParsedRoutes = async (items: BundledEntry[]) => {
+    const existing = new Set(useLibraryStore.getState().routes.map(r => r.name));
+    let added = 0;
+    for (const { fileName, route } of items) {
+      const name = uniqueRouteName(route.name, fileName, existing);
+      existing.add(name);
+      await addRoute({ ...route, name });
+      added++;
     }
+    if (added) {
+      toast(`${added} ruta${added === 1 ? '' : 's'} importada${added === 1 ? '' : 's'} a tu biblioteca`, 'success');
+    }
+    return added;
   };
 
   const handleFiles = async (files: FileList | File[] | null) => {
@@ -83,6 +95,50 @@ export function RoutesView() {
       setImporting(false);
       setImportStatus('');
       if (inputRef.current) inputRef.current.value = '';
+    }
+  };
+
+  const openBundled = async () => {
+    setBundledOpen(true);
+    if (bundledRoutes.length) return;
+    setBundledLoading(true);
+    const loaded: BundledEntry[] = [];
+    for (const fileName of BUNDLED_GPX_FILES) {
+      try {
+        const url = new URL(`rutas/${fileName}`, document.baseURI).toString();
+        const res = await fetch(url);
+        if (!res.ok) continue;
+        const text = await res.text();
+        const route = await importRouteFile(new File([text], fileName, { type: 'application/gpx+xml' }));
+        loaded.push({ fileName, route });
+      } catch {
+        /* una ruta ilegible no debe impedir las demás */
+      }
+    }
+    setBundledRoutes(loaded);
+    setBundledSelected(new Set(loaded.map(item => item.route.id)));
+    setBundledLoading(false);
+    if (!loaded.length) toast('No se pudieron cargar las rutas incluidas.', 'error');
+  };
+
+  const toggleBundled = (id: string) => {
+    setBundledSelected(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const importBundledSelected = async () => {
+    const items = bundledRoutes.filter(item => bundledSelected.has(item.route.id));
+    if (!items.length) return;
+    setBundledImporting(true);
+    try {
+      await addParsedRoutes(items);
+      setBundledOpen(false);
+    } finally {
+      setBundledImporting(false);
     }
   };
 
@@ -136,7 +192,7 @@ export function RoutesView() {
         <div className="text-sm text-slate-300">
           {importing ? importStatus || 'Procesando archivo…' : 'Arrastra aquí tu archivo de ruta o pulsa para elegirlo'}
         </div>
-        <div className="text-[11px] text-slate-500">.gpx · .fit · .tcx · todo se procesa en tu navegador</div>
+        <div className="text-[11px] text-slate-500">.gpx · .fit (con GPS) · .tcx · todo se procesa en tu navegador</div>
         <input
           ref={inputRef}
           type="file"
@@ -152,22 +208,17 @@ export function RoutesView() {
         <div className="min-w-0 flex-1">
           <p className="text-xs font-medium text-slate-300">Rutas GPX incluidas</p>
           <p className="text-[10px] text-slate-500">
-            {BUNDLED_GPX_FILES.length} recorridos reales (puertos, gran fondos, vueltas) listos para importar.
+            {BUNDLED_GPX_FILES.length} recorridos reales (puertos, gran fondos, vueltas) para elegir.
           </p>
         </div>
-        <Button size="sm" variant="secondary" disabled={loadingBundled || importing} onClick={() => void importBundled()}>
-          <FileUp size={13} /> {loadingBundled ? 'Cargando…' : 'Importar incluidas'}
+        <Button size="sm" variant="secondary" disabled={importing || bundledLoading} onClick={() => void openBundled()}>
+          <FileUp size={13} /> {bundledLoading ? 'Cargando…' : 'Importar incluidas'}
         </Button>
       </div>
 
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-medium text-slate-300">
-          {filtered.length} ruta{filtered.length === 1 ? '' : 's'}
-        </h3>
-        <Button size="sm" variant="ghost" onClick={() => inputRef.current?.click()}>
-          <FileUp size={14} /> Importar archivo
-        </Button>
-      </div>
+      <h3 className="text-sm font-medium text-slate-300">
+        {filtered.length} ruta{filtered.length === 1 ? '' : 's'}
+      </h3>
 
       {filtered.length === 0 ? (
         <EmptyState icon={<MapPin size={24} />} title="No hay rutas" description="Importa un GPX, FIT o TCX para empezar." />
@@ -192,7 +243,12 @@ export function RoutesView() {
         </p>
       </Card>
 
-      <Modal open={!!pendingDelete} onClose={() => setPendingDelete(null)} title="Eliminar ruta" size="sm">
+      <Modal
+        open={!!pendingDelete}
+        onClose={() => setPendingDelete(null)}
+        title="Eliminar ruta"
+        size="sm"
+      >
         <p className="text-xs leading-relaxed text-slate-400">
           ¿Seguro que quieres eliminar <strong className="text-slate-200">{pendingDelete?.name}</strong>? Las sesiones del
           historial y el fantasma no se borran, pero no podrás volver a iniciar la ruta.
@@ -213,6 +269,79 @@ export function RoutesView() {
             <Trash2 size={14} /> Eliminar
           </Button>
         </div>
+      </Modal>
+
+      <Modal
+        open={bundledOpen}
+        onClose={() => setBundledOpen(false)}
+        title="Rutas GPX incluidas"
+        subtitle="Elige qué recorridos quieres añadir a tu biblioteca"
+        size="md"
+        footer={
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] text-slate-500">{bundledSelected.size} seleccionadas</span>
+            <div className="flex gap-2">
+              <Button variant="ghost" onClick={() => setBundledOpen(false)}>
+                Cancelar
+              </Button>
+              <Button
+                variant="primary"
+                disabled={bundledSelected.size === 0 || bundledImporting || bundledLoading}
+                onClick={() => void importBundledSelected()}
+              >
+                {bundledImporting ? <Loader2 size={14} className="animate-spin" /> : <FileUp size={14} />}
+                Importar {bundledSelected.size || ''}
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        {bundledLoading ? (
+          <div className="flex flex-col items-center justify-center gap-3 py-12 text-slate-500">
+            <Loader2 size={24} className="animate-spin text-accent" />
+            <p className="text-xs">Leyendo y analizando las rutas incluidas…</p>
+          </div>
+        ) : bundledRoutes.length === 0 ? (
+          <p className="py-8 text-center text-xs text-slate-500">No se pudieron cargar las rutas.</p>
+        ) : (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-[11px] text-slate-500">
+              <span>{bundledRoutes.length} disponibles</span>
+              <div className="flex gap-2">
+                <button
+                  className="text-accent hover:underline"
+                  onClick={() => setBundledSelected(new Set(bundledRoutes.map(item => item.route.id)))}
+                >
+                  Todas
+                </button>
+                <button className="hover:text-slate-300" onClick={() => setBundledSelected(new Set())}>
+                  Ninguna
+                </button>
+              </div>
+            </div>
+            <ul className="max-h-[50vh] divide-y divide-cockpit-700/40 overflow-y-auto rounded-xl border border-cockpit-700/60">
+              {bundledRoutes.map(({ fileName, route }) => (
+                <li key={route.id}>
+                  <label className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-cockpit-800/40">
+                    <input
+                      type="checkbox"
+                      checked={bundledSelected.has(route.id)}
+                      onChange={() => toggleBundled(route.id)}
+                      className="accent-accent"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-xs font-medium text-slate-200">{displayRouteName(route, fileName)}</span>
+                      <span className="mt-0.5 block text-[10px] text-slate-500">
+                        {formatDistance(route.distance, units)} · +{route.elevationGain} m · pend. media {route.avgGrade.toFixed(1)}%
+                      </span>
+                    </span>
+                    <ElevationSparkline points={route.points} height={30} className="w-20 shrink-0" />
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </Modal>
     </div>
   );

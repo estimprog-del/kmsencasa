@@ -1,6 +1,5 @@
 import { SkipForward } from 'lucide-react';
 import { ProgressBar } from '@/components/ui';
-import { HelpTip } from '@/components/ui/HelpTip';
 import { useSessionStore } from '@/store/useSessionStore';
 import { useProfileStore } from '@/store/useProfileStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -47,16 +46,10 @@ export function WorkoutPanel() {
   const next = steps[currentStepIndex + 1];
 
   return (
-    <div className="panel flex min-h-0 flex-col p-4">
+    <div className="panel flex min-h-0 flex-col p-3">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <div className="label flex items-center gap-1">
-            Entrenamiento
-            <HelpTip
-              align="left"
-              text="Bloque actual, objetivo y tiempo restante. El rodillo sigue el objetivo en ERG y los avisos de voz anuncian cada cambio."
-            />
-          </div>
+          <div className="label">Entrenamiento</div>
           <p className="truncate text-xs font-medium text-slate-200">{workout.name}</p>
         </div>
         <span className="shrink-0 font-mono text-[10px] text-slate-500">

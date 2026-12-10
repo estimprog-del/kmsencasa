@@ -1,0 +1,168 @@
+import { useEffect, useRef, useState } from 'react';
+import { Check, ChevronDown, Lock, Pencil, Plus, Users } from 'lucide-react';
+import { useProfileStore } from '@/store/useProfileStore';
+import { useAppStore } from '@/store/useAppStore';
+import { cn } from '@/lib/utils';
+import type { LocalProfile } from '@/types';
+import { PinPrompt } from './PinPrompt';
+import { ProfileCreator } from './ProfileCreator';
+
+function initials(name: string): string {
+  return name.trim().slice(0, 1).toUpperCase() || 'C';
+}
+
+/** Selector rápido de ciclista en la barra superior (estilo Netflix/Zwift). */
+export function ProfileSwitcher() {
+  const profiles = useProfileStore(s => s.profiles);
+  const activeProfileId = useProfileStore(s => s.activeProfileId);
+  const switchProfile = useProfileStore(s => s.switchProfile);
+  const verifyPinFor = useProfileStore(s => s.verifyPinFor);
+  const setView = useAppStore(s => s.setView);
+  const [open, setOpen] = useState(false);
+  const [creatorOpen, setCreatorOpen] = useState(false);
+  const [pinProfile, setPinProfile] = useState<LocalProfile | null>(null);
+  const [pinBusy, setPinBusy] = useState(false);
+  const ref = useRef<HTMLDivElement | null>(null);
+
+  const active = profiles.find(p => p.id === activeProfileId) ?? profiles[0];
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) {
+        setOpen(false);
+        setPinProfile(null);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        setPinProfile(null);
+      }
+    };
+    document.addEventListener('mousedown', onPointer);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointer);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const choose = async (profile: LocalProfile) => {
+    if (profile.id === activeProfileId) {
+      setOpen(false);
+      return;
+    }
+    if (profile.pinHash) {
+      setPinProfile(profile);
+      return;
+    }
+    switchProfile(profile.id);
+    setOpen(false);
+  };
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        onClick={() => setOpen(o => !o)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className="focus-ring flex items-center gap-2 rounded-full border border-cockpit-700 bg-cockpit-850 py-1 pl-1 pr-3 text-xs text-slate-300 hover:border-accent/40"
+      >
+        <span
+          className="flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold text-cockpit-950"
+          style={{ background: active?.color ?? '#22d3ee' }}
+        >
+          {initials(active?.name ?? 'Ciclista')}
+        </span>
+        <span className="hidden max-w-[110px] truncate sm:inline">{active?.name ?? 'Ciclista'}</span>
+        <ChevronDown size={12} className={cn('text-slate-500 transition-transform', open && 'rotate-180')} />
+      </button>
+
+      {open ? (
+        <div className="absolute right-0 top-full z-50 mt-2 w-72 overflow-hidden rounded-2xl border border-cockpit-700 bg-cockpit-900/98 shadow-cockpit backdrop-blur">
+          <div className="flex items-center gap-2 border-b border-cockpit-700/60 px-3 py-2 text-[10px] uppercase tracking-wider text-slate-500">
+            <Users size={12} /> Perfiles de este dispositivo
+          </div>
+          <ul className="max-h-64 overflow-y-auto p-1.5">
+            {profiles.map(profile => {
+              const isActive = profile.id === activeProfileId;
+              return (
+                <li key={profile.id}>
+                  <button
+                    onClick={() => void choose(profile)}
+                    className={cn(
+                      'flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left transition-colors',
+                      isActive ? 'bg-accent/10' : 'hover:bg-cockpit-800',
+                    )}
+                  >
+                    <span
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-cockpit-950"
+                      style={{ background: profile.color }}
+                    >
+                      {initials(profile.name)}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-xs font-medium text-slate-200">{profile.name}</span>
+                      <span className="block text-[10px] text-slate-500">
+                        {profile.ftp} W · {(profile.ftp / Math.max(1, profile.weightKg)).toFixed(2)} W/kg
+                      </span>
+                    </span>
+                    {isActive ? <Check size={14} className="shrink-0 text-accent" /> : profile.pinHash ? <Lock size={12} className="shrink-0 text-slate-500" /> : null}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+
+          {pinProfile ? (
+            <div className="border-t border-cockpit-700/60 p-2">
+              <PinPrompt
+                profileName={pinProfile.name}
+                busy={pinBusy}
+                onCancel={() => setPinProfile(null)}
+                onSubmit={async pin => {
+                  setPinBusy(true);
+                  try {
+                    const ok = await verifyPinFor(pinProfile.id, pin);
+                    if (ok) {
+                      switchProfile(pinProfile.id);
+                      setPinProfile(null);
+                      setOpen(false);
+                    }
+                    return ok;
+                  } finally {
+                    setPinBusy(false);
+                  }
+                }}
+              />
+            </div>
+          ) : null}
+
+          <div className="border-t border-cockpit-700/60 p-1.5">
+            <button
+              onClick={() => {
+                setCreatorOpen(true);
+                setOpen(false);
+              }}
+              className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs text-slate-300 hover:bg-cockpit-800"
+            >
+              <Plus size={14} className="text-accent" /> Añadir ciclista
+            </button>
+            <button
+              onClick={() => {
+                setOpen(false);
+                setView('profile');
+              }}
+              className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs text-slate-300 hover:bg-cockpit-800"
+            >
+              <Pencil size={13} className="text-slate-500" /> Editar perfil actual
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      <ProfileCreator open={creatorOpen} onClose={() => setCreatorOpen(false)} />
+    </div>
+  );
+}

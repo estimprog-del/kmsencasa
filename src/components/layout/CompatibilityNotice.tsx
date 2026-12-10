@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Bluetooth, ChevronRight, Info, X } from 'lucide-react';
 import { Badge, Button } from '@/components/ui';
 import { detectCompatibility } from '@/services/compat/compatibility';
@@ -12,7 +12,8 @@ const DISMISS_KEY = 'kmsencasa_compat_dismissed';
  */
 export function CompatibilityNotice() {
   const setView = useAppStore(s => s.setView);
-  const report = useMemo(() => detectCompatibility(), []);
+  const view = useAppStore(s => s.view);
+  const report = detectCompatibility();
   const [dismissed, setDismissed] = useState(() => {
     try {
       return sessionStorage.getItem(DISMISS_KEY) === '1';
@@ -21,7 +22,9 @@ export function CompatibilityNotice() {
     }
   });
 
-  if (dismissed || report.verdict === 'excellent') return null;
+  const hasBluetooth = typeof navigator !== 'undefined' && !!navigator.bluetooth;
+  // Aviso preventivo sólo en Inicio y sólo si el navegador no expone Web Bluetooth.
+  if (dismissed || hasBluetooth || view !== 'dashboard') return null;
   const severe = report.bluetooth.level === 'none' || !report.secureContext;
 
   const dismiss = () => {

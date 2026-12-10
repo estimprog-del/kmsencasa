@@ -1,30 +1,83 @@
 import { useRef, useState } from 'react';
 import { Dumbbell, Plus, UploadCloud } from 'lucide-react';
-import { Button, EmptyState, Modal, SectionTitle } from '@/components/ui';
+import { Badge, Button, EmptyState, Modal } from '@/components/ui';
 import { HelpTip } from '@/components/ui/HelpTip';
 import { WorkoutCard } from '@/components/workouts/WorkoutCard';
 import { WorkoutBuilder } from '@/components/workouts/WorkoutBuilder';
+import { WorkoutSparkline } from '@/components/charts/Sparklines';
 import { useLibraryStore } from '@/store/useLibraryStore';
+import { useProfileStore } from '@/store/useProfileStore';
 import { useAppStore } from '@/store/useAppStore';
 import { launchSession } from '@/hooks/useSessionEngine';
 import { importWorkoutFile } from '@/services/parsers/workoutFiles';
-import { cn } from '@/lib/utils';
+import {
+  blockTargetEndWatts,
+  blockTargetWatts,
+  workoutDuration,
+  workoutIntensity,
+  workoutSteps,
+  workoutTss,
+} from '@/data/workouts';
+import { cn, formatDuration } from '@/lib/utils';
 import type { Workout } from '@/types';
+
+type Filter = 'all' | 'short' | 'base' | 'intense';
+
+const TYPE_COLORS: Record<string, string> = {
+  warmup: '#38bdf8',
+  interval: '#f97316',
+  recovery: '#22c55e',
+  ramp: '#a855f7',
+  cooldown: '#64748b',
+  steady: '#eab308',
+};
 
 export function WorkoutsView() {
   const workouts = useLibraryStore(s => s.workouts);
   const addWorkout = useLibraryStore(s => s.addWorkout);
   const removeWorkout = useLibraryStore(s => s.removeWorkout);
   const toast = useAppStore(s => s.toast);
+  const ftp = useProfileStore(s => s.profile.ftp);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [editing, setEditing] = useState<Workout | undefined>(undefined);
   const [pendingDelete, setPendingDelete] = useState<Workout | null>(null);
+  const [previewWorkout, setPreviewWorkout] = useState<Workout | null>(null);
+  const [filter, setFilter] = useState<Filter>('all');
   const [dragging, setDragging] = useState(false);
   const [importing, setImporting] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const builtins = workouts.filter(w => w.builtin);
   const custom = workouts.filter(w => !w.builtin);
+  const all = [...builtins, ...custom];
+
+  const peakPercent = (workout: Workout): number =>
+    workout.blocks.reduce((max, block) => {
+      const start = block.targetMode === 'ftp' ? block.targetValue : (block.targetValue / Math.max(1, ftp)) * 100;
+      const end =
+        block.targetEndValue === undefined
+          ? start
+          : block.targetMode === 'ftp'
+            ? block.targetEndValue
+            : (block.targetEndValue / Math.max(1, ftp)) * 100;
+      return Math.max(max, start, end);
+    }, 0);
+
+  const matches = (workout: Workout, f: Filter): boolean => {
+    const duration = workoutDuration(workout);
+    const intensity = workoutIntensity(workout, ftp);
+    if (f === 'short') return duration < 3600;
+    if (f === 'base') return peakPercent(workout) <= 85 && intensity < 0.8;
+    if (f === 'intense') return peakPercent(workout) >= 100 || intensity >= 0.8;
+    return true;
+  };
+
+  const filters: Array<{ id: Filter; label: string }> = [
+    { id: 'all', label: 'Todos' },
+    { id: 'short', label: '< 60 min' },
+    { id: 'base', label: 'Base / Z2' },
+    { id: 'intense', label: 'Intensos' },
+  ];
 
   const handleFiles = async (files: FileList | File[] | null) => {
     if (!files || !files.length || importing) return;
@@ -50,17 +103,40 @@ export function WorkoutsView() {
     }
   };
 
+  const card = (workout: Workout) => (
+    <WorkoutCard
+      key={workout.id}
+      workout={workout}
+      onStart={() => launchSession({ mode: 'workout', workoutId: workout.id })}
+      onPreview={() => setPreviewWorkout(workout)}
+      onEdit={
+        workout.builtin
+          ? undefined
+          : () => {
+              setEditing(workout);
+              setBuilderOpen(true);
+            }
+      }
+      onDelete={workout.builtin ? undefined : () => setPendingDelete(workout)}
+    />
+  );
+
+  const previewSteps = previewWorkout ? workoutSteps(previewWorkout) : [];
+
   return (
-    <div className="mx-auto max-w-6xl space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="mx-auto max-w-6xl space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <SectionTitle
-            hint={`${workouts.length} entrenamientos`}
-            tip="Los bloques se definen en % de tu FTP o en vatios fijos. Puedes importar ZWO, ERG y MRC, y en sesión el rodillo se controla en ERG con avisos del siguiente bloque."
-          >
-            Entrenamientos
-          </SectionTitle>
-          <p className="text-xs text-slate-500">Estructurados por bloques con control ERG, avisos de voz y cuenta atrás.</p>
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+              {workouts.length} entrenamientos
+            </span>
+            <HelpTip
+              align="left"
+              text="Los bloques se definen en % de tu FTP o en vatios fijos. Puedes importar ZWO, ERG y MRC, y en sesión el rodillo se controla en ERG con avisos del siguiente bloque."
+            />
+          </div>
+          <p className="mt-1 text-xs text-slate-500">Estructurados por bloques con control ERG, avisos de voz y cuenta atrás.</p>
         </div>
         {!builderOpen ? (
           <Button
@@ -115,6 +191,28 @@ export function WorkoutsView() {
         />
       </div>
 
+      <div className="flex flex-wrap gap-1.5">
+        {filters.map(f => {
+          const count = all.filter(w => matches(w, f.id)).length;
+          return (
+            <button
+              key={f.id}
+              onClick={() => setFilter(f.id)}
+              aria-pressed={filter === f.id}
+              className={cn(
+                'rounded-full border px-3 py-1 text-[11px] font-medium transition-colors',
+                filter === f.id
+                  ? 'border-accent/50 bg-accent/10 text-accent-soft'
+                  : 'border-cockpit-700 bg-cockpit-850 text-slate-500 hover:text-slate-300',
+              )}
+            >
+              {f.label}
+              <span className="ml-1 text-[10px] opacity-70">{count}</span>
+            </button>
+          );
+        })}
+      </div>
+
       {builderOpen ? (
         <WorkoutBuilder
           initial={editing}
@@ -131,49 +229,41 @@ export function WorkoutsView() {
         />
       ) : null}
 
-      <section>
-        <h3 className="mb-3 text-sm font-medium text-slate-300">Oficiales</h3>
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {builtins.map(workout => (
-            <WorkoutCard
-              key={workout.id}
-              workout={workout}
-              onStart={() => launchSession({ mode: 'workout', workoutId: workout.id })}
-            />
-          ))}
-        </div>
-      </section>
+      {filter === 'all' ? (
+        <>
+          <section>
+            <h3 className="mb-2 text-sm font-medium text-slate-300">Oficiales</h3>
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{builtins.map(card)}</div>
+          </section>
 
-      <section>
-        <h3 className="mb-3 text-sm font-medium text-slate-300">Mis entrenamientos</h3>
-        {custom.length === 0 ? (
-          <EmptyState
-            icon={<Dumbbell size={24} />}
-            title="Aún no has creado entrenamientos"
-            description="Usa el constructor para diseñar tus propios intervalos."
-            action={
-              <Button size="sm" onClick={() => setBuilderOpen(true)}>
-                <Plus size={13} /> Crear el primero
-              </Button>
-            }
-          />
-        ) : (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {custom.map(workout => (
-              <WorkoutCard
-                key={workout.id}
-                workout={workout}
-                onStart={() => launchSession({ mode: 'workout', workoutId: workout.id })}
-                onEdit={() => {
-                  setEditing(workout);
-                  setBuilderOpen(true);
-                }}
-                onDelete={() => setPendingDelete(workout)}
+          <section>
+            <h3 className="mb-2 text-sm font-medium text-slate-300">Mis entrenamientos</h3>
+            {custom.length === 0 ? (
+              <EmptyState
+                icon={<Dumbbell size={24} />}
+                title="Aún no has creado entrenamientos"
+                description="Usa el constructor o importa un archivo ZWO, ERG o MRC."
+                action={
+                  <Button size="sm" onClick={() => setBuilderOpen(true)}>
+                    <Plus size={13} /> Crear el primero
+                  </Button>
+                }
               />
-            ))}
-          </div>
-        )}
-      </section>
+            ) : (
+              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{custom.map(card)}</div>
+            )}
+          </section>
+        </>
+      ) : (
+        <section>
+          <h3 className="mb-2 text-sm font-medium text-slate-300">Resultados</h3>
+          {all.filter(w => matches(w, filter)).length === 0 ? (
+            <EmptyState icon={<Dumbbell size={24} />} title="Ningún entrenamiento coincide" description="Prueba otro filtro." />
+          ) : (
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{all.filter(w => matches(w, filter)).map(card)}</div>
+          )}
+        </section>
+      )}
 
       <Modal open={!!pendingDelete} onClose={() => setPendingDelete(null)} title="Eliminar entrenamiento" size="sm">
         <p className="text-xs leading-relaxed text-slate-400">
@@ -196,6 +286,91 @@ export function WorkoutsView() {
             Eliminar
           </Button>
         </div>
+      </Modal>
+
+      <Modal
+        open={!!previewWorkout}
+        onClose={() => setPreviewWorkout(null)}
+        title={previewWorkout?.name ?? 'Entrenamiento'}
+        subtitle={previewWorkout?.description}
+        size="lg"
+        footer={
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] text-slate-500">
+              {previewWorkout ? `${formatDuration(workoutDuration(previewWorkout))} · IF ${workoutIntensity(previewWorkout, ftp).toFixed(2)} · ${workoutTss(previewWorkout, ftp)} TSS` : ''}
+            </span>
+            <div className="flex gap-2">
+              <Button variant="ghost" onClick={() => setPreviewWorkout(null)}>
+                Cerrar
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  if (!previewWorkout) return;
+                  const id = previewWorkout.id;
+                  setPreviewWorkout(null);
+                  launchSession({ mode: 'workout', workoutId: id });
+                }}
+              >
+                Empezar
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        {previewWorkout ? (
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-1.5">
+              <Badge tone="accent">{previewWorkout.blocks.length} bloques</Badge>
+              <Badge tone="neutral">FTP {ftp} W</Badge>
+              <Badge tone="violet">Vatios calculados con tu FTP actual</Badge>
+            </div>
+            <WorkoutSparkline blocks={previewWorkout.blocks} ftp={ftp} height={78} />
+            <div className="max-h-[45vh] overflow-y-auto rounded-xl border border-cockpit-700/60">
+              <table className="w-full text-left text-[11px]">
+                <thead className="sticky top-0 bg-cockpit-850 text-[10px] uppercase tracking-wider text-slate-500">
+                  <tr>
+                    <th className="px-2.5 py-2">#</th>
+                    <th className="px-2.5 py-2">Bloque</th>
+                    <th className="px-2.5 py-2">Duración</th>
+                    <th className="px-2.5 py-2">Objetivo</th>
+                    <th className="px-2.5 py-2">Vatios</th>
+                    <th className="px-2.5 py-2">Cad.</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-cockpit-700/40 text-slate-400">
+                  {previewSteps.map((step, i) => {
+                    const startW = blockTargetWatts(step.block, ftp);
+                    const endW = blockTargetEndWatts(step.block, ftp);
+                    const label = step.block.label ?? step.block.type;
+                    return (
+                      <tr key={`${step.block.id}-${i}`} className="hover:bg-cockpit-800/40">
+                        <td className="px-2.5 py-1.5 font-mono text-slate-600">{i + 1}</td>
+                        <td className="px-2.5 py-1.5">
+                          <span className="flex items-center gap-1.5">
+                            <span className="h-1.5 w-1.5 rounded-full" style={{ background: TYPE_COLORS[step.block.type] ?? '#22d3ee' }} />
+                            {label}
+                          </span>
+                        </td>
+                        <td className="px-2.5 py-1.5 font-mono">{formatDuration(step.block.duration)}</td>
+                        <td className="px-2.5 py-1.5">
+                          {step.block.targetMode === 'ftp'
+                            ? `${step.block.targetValue}%${step.block.targetEndValue !== undefined ? `→${step.block.targetEndValue}%` : ''}`
+                            : `${step.block.targetValue} W${step.block.targetEndValue !== undefined ? `→${step.block.targetEndValue} W` : ''}`}
+                        </td>
+                        <td className="px-2.5 py-1.5 font-mono text-slate-300">
+                          {startW}
+                          {endW !== startW ? `→${endW}` : ''} W
+                        </td>
+                        <td className="px-2.5 py-1.5">{step.block.cadence ? `${step.block.cadence} rpm` : '--'}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : null}
       </Modal>
     </div>
   );

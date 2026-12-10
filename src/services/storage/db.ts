@@ -2,6 +2,7 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type {
   AchievementState,
   GhostTrack,
+  LocalProfile,
   RouteData,
   SessionRecord,
   Workout,
@@ -12,6 +13,7 @@ interface KmsDB extends DBSchema {
     key: 'profile' | 'settings' | 'missedWorkout';
     value: unknown;
   };
+  profiles: { key: string; value: LocalProfile };
   routes: { key: string; value: RouteData };
   workouts: { key: string; value: Workout };
   sessions: { key: string; value: SessionRecord; indexes: { 'by-date': number } };
@@ -23,9 +25,10 @@ let dbPromise: Promise<IDBPDatabase<KmsDB>> | null = null;
 
 export function getDb(): Promise<IDBPDatabase<KmsDB>> {
   if (!dbPromise) {
-    dbPromise = openDB<KmsDB>('kmsencasa', 1, {
+    dbPromise = openDB<KmsDB>('kmsencasa', 2, {
       upgrade(db) {
         if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+        if (!db.objectStoreNames.contains('profiles')) db.createObjectStore('profiles', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('routes')) db.createObjectStore('routes', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('workouts')) db.createObjectStore('workouts', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('sessions')) {
@@ -52,6 +55,30 @@ export async function kvGet<T>(key: 'profile' | 'settings'): Promise<T | undefin
 export async function kvSet(key: 'profile' | 'settings', value: unknown): Promise<void> {
   const db = await getDb();
   await db.put('kv', value, key);
+}
+
+/* ------------------------------------------------------------------ */
+/* Perfiles locales                                                    */
+/* ------------------------------------------------------------------ */
+
+export async function getAllProfiles(): Promise<LocalProfile[]> {
+  const db = await getDb();
+  return db.getAll('profiles');
+}
+
+export async function putProfileRecord(profile: LocalProfile): Promise<void> {
+  const db = await getDb();
+  await db.put('profiles', profile);
+}
+
+export async function deleteProfileRecord(id: string): Promise<void> {
+  const db = await getDb();
+  await db.delete('profiles', id);
+}
+
+export async function clearProfiles(): Promise<void> {
+  const db = await getDb();
+  await db.clear('profiles');
 }
 
 export async function getAllRoutes(): Promise<RouteData[]> {
@@ -131,7 +158,7 @@ export async function putGhost(ghost: GhostTrack): Promise<void> {
 
 export async function clearAllData(): Promise<void> {
   const db = await getDb();
-  const stores = ['routes', 'workouts', 'sessions', 'achievements', 'ghosts'] as const;
+  const stores = ['profiles', 'routes', 'workouts', 'sessions', 'achievements', 'ghosts'] as const;
   for (const store of stores) await db.clear(store);
   await db.delete('kv', 'profile');
   await db.delete('kv', 'settings');

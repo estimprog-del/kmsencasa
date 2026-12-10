@@ -70,14 +70,14 @@ export function SessionView() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex h-dvh flex-col overflow-hidden">
       <SessionTopBar />
-      <div className="grid flex-1 gap-3 p-3 lg:grid-cols-[minmax(0,1fr)_370px]">
-        <div className="flex min-w-0 flex-col gap-3">
+      <div className="grid min-h-0 flex-1 gap-2 overflow-y-auto p-2 lg:grid-cols-[minmax(0,1fr)_370px] lg:overflow-hidden">
+        <div className="flex min-h-0 min-w-0 flex-col gap-2 lg:overflow-y-auto lg:pr-1">
           {view === 'hud' ? <SessionHud /> : null}
 
           {view === 'map' ? (
-            <div className="panel h-[52vh] min-h-[360px] overflow-hidden p-0">
+            <div className="panel h-[52vh] min-h-[320px] overflow-hidden p-0">
               {route ? (
                 <SessionMap route={route} distance={distance} ghostDistance={ghostDistance} zoom={mapZoom} />
               ) : (
@@ -89,14 +89,14 @@ export function SessionView() {
           ) : null}
 
           {view === 'profile' ? (
-            <div className="panel space-y-3 p-4">
+            <div className="panel space-y-2 p-3">
               {route ? (
                 <>
                   <div className="flex items-center justify-between">
                     <span className="label">Perfil de altitud · {route.name}</span>
                     <span className="font-mono text-[10px] text-slate-500">{route.elevationGain} m de desnivel</span>
                   </div>
-                  <ElevationProfile route={route} distance={distance} ghostDistance={ghostDistance} height={300} />
+                  <ElevationProfile route={route} distance={distance} ghostDistance={ghostDistance} height={280} />
                   <RoutePreviewPanel />
                 </>
               ) : (
@@ -106,7 +106,7 @@ export function SessionView() {
           ) : null}
 
           {view === 'video' ? (
-            <div className="panel min-h-[420px] flex-1 p-3">
+            <div className="panel min-h-[320px] flex-1 p-3">
               <VideoSync speed={speed} />
             </div>
           ) : null}
@@ -114,7 +114,7 @@ export function SessionView() {
           {view !== 'profile' && route ? <RoutePreviewPanel /> : null}
         </div>
 
-        <aside className="flex flex-col gap-3">
+        <aside className="flex min-h-0 flex-col gap-2 lg:overflow-y-auto lg:pr-1">
           <GearPanel />
           <GhostIndicator />
           {workout ? <WorkoutPanel /> : null}

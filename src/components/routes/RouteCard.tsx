@@ -3,6 +3,8 @@ import { Mountain, Play, Route as RouteIcon, Trash2 } from 'lucide-react';
 import { Badge, Button } from '@/components/ui';
 import { ElevationSparkline } from '@/components/charts/Sparklines';
 import { useSettingsStore } from '@/store/useSettingsStore';
+import { useProfileStore } from '@/store/useProfileStore';
+import { estimateRouteDuration } from '@/lib/physics';
 import { formatDistance, formatDuration } from '@/lib/utils';
 import type { RouteData } from '@/types';
 
@@ -16,7 +18,16 @@ export function RouteCard({
   onDelete?: () => void;
 }) {
   const units = useSettingsStore(s => s.settings.units);
-  const eta = useMemo(() => (route.distance / 1000 / 20) * 3600, [route.distance]);
+  const profile = useProfileStore(s => s.profile);
+  const eta = useMemo(
+    () =>
+      estimateRouteDuration(
+        route.points,
+        Math.max(50, profile.ftp * 0.8),
+        profile.weightKg + profile.bikeWeightKg,
+      ),
+    [route, profile.ftp, profile.weightKg, profile.bikeWeightKg],
+  );
   return (
     <div className="panel flex min-w-0 flex-col p-4">
       <div className="flex items-start justify-between gap-2">
@@ -25,10 +36,10 @@ export function RouteCard({
             <RouteIcon size={14} className="shrink-0 text-accent" />
             <h3 className="truncate text-sm font-semibold text-slate-100">{route.name}</h3>
           </div>
-          <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-500">{route.description ?? 'Ruta importada'}</p>
+          <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-500">{route.description ?? 'Ruta importada'}</p>
         </div>
         <Badge tone="neutral" className="shrink-0 uppercase">
-          {route.source}
+          {route.source === 'sample' ? 'Incluida' : route.source}
         </Badge>
       </div>
 
@@ -52,8 +63,10 @@ export function RouteCard({
           <div className="numeric text-xs text-slate-200">{route.avgGrade.toFixed(1)}%</div>
         </div>
         <div>
-          <div className="label text-[9px]">ETA 20 km/h</div>
-          <div className="numeric text-xs text-slate-200">{formatDuration(eta)}</div>
+          <div className="label text-[9px]" title="Tiempo estimado usando tu FTP y peso al 80% del FTP">
+            ETA 80% FTP
+          </div>
+          <div className="numeric text-xs text-slate-200">{eta > 0 ? formatDuration(eta) : '--'}</div>
         </div>
       </div>
 

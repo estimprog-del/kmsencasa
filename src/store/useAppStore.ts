@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { AppView } from '@/types';
+import type { AppView, SettingsSection } from '@/types';
 
 export type ModalKind =
   | 'sensors'
@@ -21,8 +21,10 @@ interface AppState {
   modal: ModalKind;
   toasts: Toast[];
   historySessionId: string | null;
+  settingsSection: SettingsSection | null;
   setView: (view: AppView) => void;
   syncFromHash: () => void;
+  setSettingsSection: (section: SettingsSection | null) => void;
   openModal: (modal: ModalKind) => void;
   closeModal: () => void;
   toast: (message: string, kind?: Toast['kind']) => void;
@@ -58,6 +60,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   modal: null,
   toasts: [],
   historySessionId: null,
+  settingsSection: null,
   setView: view => {
     const previous = get().view;
     set({ view, previousView: previous });
@@ -69,6 +72,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   openModal: modal => set({ modal }),
   closeModal: () => set({ modal: null }),
   syncFromHash: () => set({ view: viewFromHash() }),
+  setSettingsSection: section => set({ settingsSection: section }),
   toast: (message, kind = 'info') => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     set({ toasts: [...get().toasts, { id, message, kind }] });

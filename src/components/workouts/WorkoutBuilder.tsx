@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Plus, Save, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowDown, ArrowUp, Copy, Plus, Repeat2, Save, Trash2, X } from 'lucide-react';
 import { Badge, Button, Card, Field, Select, TextInput } from '@/components/ui';
 import { WorkoutSparkline } from '@/components/charts/Sparklines';
 import { useProfileStore } from '@/store/useProfileStore';
@@ -27,6 +27,62 @@ function newBlock(type: WorkoutBlockType = 'interval'): WorkoutBlock {
   };
 }
 
+function formatDurationText(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function parseDurationText(text: string): number | null {
+  const clean = text.trim().replace(',', '.');
+  if (!clean) return null;
+  if (clean.includes(':')) {
+    const [minutes, seconds] = clean.split(':');
+    const m = Number(minutes);
+    const s = Number(seconds);
+    if (!Number.isFinite(m) || !Number.isFinite(s)) return null;
+    return m * 60 + s;
+  }
+  const minutes = Number(clean);
+  return Number.isFinite(minutes) ? minutes * 60 : null;
+}
+
+/**
+ * Duración en formato mm:ss (también acepta minutos decimales, p. ej. 8.5).
+ * Imprescindible para series HIIT de 30 s / 15 s.
+ */
+function DurationInput({ seconds, onChange }: { seconds: number; onChange: (seconds: number) => void }) {
+  const [text, setText] = useState(() => formatDurationText(seconds));
+  const [editing, setEditing] = useState(false);
+
+  useEffect(() => {
+    if (!editing) setText(formatDurationText(seconds));
+  }, [seconds, editing]);
+
+  const commit = () => {
+    const parsed = parseDurationText(text);
+    const next = parsed === null ? seconds : Math.max(5, Math.min(7200, parsed));
+    onChange(next);
+    setText(formatDurationText(next));
+    setEditing(false);
+  };
+
+  return (
+    <TextInput
+      value={text}
+      onFocus={() => setEditing(true)}
+      onChange={e => setText(e.target.value)}
+      onBlur={commit}
+      onKeyDown={e => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+      }}
+      className="h-8 w-20 text-xs"
+      placeholder="8:30"
+      inputMode="decimal"
+      aria-label="Duración del bloque (mm:ss o minutos decimales)"
+    />
+  );
+}
+
 /**
  * Constructor visual de entrenamientos por bloques.
  * Cada bloque define duración, objetivo (% FTP o vatios) y cadencia opcional.
@@ -44,6 +100,7 @@ export function WorkoutBuilder({
   const [name, setName] = useState(initial?.name ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
   const [blocks, setBlocks] = useState<WorkoutBlock[]>(initial?.blocks ?? [newBlock('warmup'), newBlock('interval'), newBlock('recovery'), newBlock('cooldown')]);
+  const [nameError, setNameError] = useState(false);
 
   const total = blocks.reduce((a, b) => a + b.duration, 0);
   const intensity = useMemo(() => {
@@ -67,8 +124,36 @@ export function WorkoutBuilder({
     setBlocks(next);
   };
 
+  const duplicate = (index: number) => {
+    setBlocks(prev => {
+      const next = [...prev];
+      next.splice(index + 1, 0, { ...prev[index], id: uuid() });
+      return next;
+    });
+  };
+
+  /** Duplica de golpe la pareja Intervalo + Recuperación (×2 por clic). */
+  const repeatSeries = (index: number) => {
+    setBlocks(prev => {
+      const block = prev[index];
+      if (!block || block.type !== 'interval') return prev;
+      const following = prev[index + 1];
+      const pair: WorkoutBlock[] = [{ ...block, id: uuid() }];
+      if (following && following.type === 'recovery') pair.push({ ...following, id: uuid() });
+      const next = [...prev];
+      next.splice(index + 1 + (following?.type === 'recovery' ? 1 : 0), 0, ...pair);
+      return next;
+    });
+  };
+
   const save = () => {
-    if (!name.trim() || blocks.length === 0) return;
+    if (!name.trim()) {
+      setNameError(true);
+      document.getElementById('workout-name')?.focus();
+      return;
+    }
+    if (blocks.length === 0) return;
+    setNameError(false);
     onSave({
       id: initial?.id ?? uuid(),
       name: name.trim(),
@@ -93,14 +178,25 @@ export function WorkoutBuilder({
 
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Nombre">
-          <TextInput value={name} onChange={e => setName(e.target.value)} placeholder="Ej. Umbral 2×20" />
+          <TextInput
+            id="workout-name"
+            value={name}
+            onChange={e => {
+              setName(e.target.value);
+              if (e.target.value.trim()) setNameError(false);
+            }}
+            placeholder="Ej. Umbral 2×20"
+            className={nameError ? 'border-red-500/70' : undefined}
+            aria-invalid={nameError}
+          />
+          {nameError ? <span className="mt-1 block text-[10px] text-red-300">Ponle un nombre al entrenamiento.</span> : null}
         </Field>
         <Field label="Descripción">
           <TextInput value={description} onChange={e => setDescription(e.target.value)} placeholder="Para qué sirve…" />
         </Field>
       </div>
 
-      <div className="rounded-xl border border-cockpit-700/60 bg-cockpit-850/50 p-3">
+      <div className="sticky top-24 z-10 rounded-xl border border-cockpit-700/60 bg-cockpit-900/95 p-3 shadow-cockpit backdrop-blur md:top-14">
         <div className="mb-2 flex items-center justify-between text-[11px] text-slate-500">
           <span>Perfil previsto</span>
           <span className="font-mono">
@@ -145,17 +241,8 @@ export function WorkoutBuilder({
                   ))}
                 </Select>
                 <div className="flex items-center gap-1">
-                  <TextInput
-                    type="number"
-                    min={0.5}
-                    max={180}
-                    step={0.5}
-                    value={Math.round((block.duration / 60) * 10) / 10}
-                    onChange={e => updateBlock(block.id, { duration: Math.max(10, Number(e.target.value) * 60) })}
-                    className="h-8 w-20 text-xs"
-                    aria-label="Minutos"
-                  />
-                  <span className="text-[10px] text-slate-500">min</span>
+                  <DurationInput seconds={block.duration} onChange={duration => updateBlock(block.id, { duration })} />
+                  <span className="text-[10px] text-slate-500">min:ss</span>
                 </div>
                 <Select
                   value={block.targetMode}
@@ -185,13 +272,20 @@ export function WorkoutBuilder({
                     max={160}
                     value={block.cadence ?? ''}
                     onChange={e => updateBlock(block.id, { cadence: e.target.value ? Number(e.target.value) : undefined })}
-                    placeholder="rpm"
+                    placeholder="Ej. 90"
                     className="h-8 w-20 text-xs"
-                    aria-label="Cadencia objetivo"
+                    aria-label="Cadencia objetivo (rpm)"
                   />
-                  <span className="text-[10px] text-slate-500">rpm</span>
                 </div>
                 <div className="ml-auto flex gap-1">
+                  <Button size="icon" variant="ghost" onClick={() => duplicate(index)} aria-label="Duplicar bloque">
+                    <Copy size={13} />
+                  </Button>
+                  {block.type === 'interval' ? (
+                    <Button size="icon" variant="ghost" onClick={() => repeatSeries(index)} aria-label="Repetir serie ×2">
+                      <Repeat2 size={13} />
+                    </Button>
+                  ) : null}
                   <Button size="icon" variant="ghost" onClick={() => move(index, -1)} aria-label="Subir bloque">
                     <ArrowUp size={13} />
                   </Button>
@@ -243,7 +337,7 @@ export function WorkoutBuilder({
           <Button variant="ghost" onClick={onCancel}>
             Cancelar
           </Button>
-          <Button variant="primary" onClick={save} disabled={!name.trim() || blocks.length === 0}>
+          <Button variant="primary" onClick={save} disabled={blocks.length === 0}>
             <Save size={14} /> Guardar entrenamiento
           </Button>
         </div>

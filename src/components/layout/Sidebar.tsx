@@ -10,6 +10,7 @@ import {
   Bike,
   Radio,
   CircleHelp,
+  ChevronRight,
 } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { useSensorStore } from '@/store/useSensorStore';
@@ -56,7 +57,7 @@ export function Sidebar() {
 
       <button
         onClick={() => openModal('sensors')}
-        className="mt-4 flex items-center gap-3 rounded-xl border border-cockpit-700/70 bg-cockpit-850 px-3 py-2.5 text-left transition-colors hover:border-accent/40"
+        className="group mt-4 flex cursor-pointer items-center gap-3 rounded-xl border border-cockpit-700/70 bg-cockpit-850 px-3 py-2.5 text-left transition-colors hover:border-accent/40"
       >
         <Radio size={17} className={connected ? 'text-emerald-400' : 'text-slate-500'} />
         <span className="flex-1">
@@ -66,6 +67,7 @@ export function Sidebar() {
           </span>
         </span>
         <span className={cn('h-2 w-2 rounded-full', connected ? 'bg-emerald-400' : 'bg-slate-600')} />
+        <ChevronRight size={14} className="text-slate-600 transition-all group-hover:translate-x-0.5 group-hover:text-accent" />
       </button>
 
       <div className="mt-4 px-2 text-[10px] leading-relaxed text-slate-600">

@@ -1,4 +1,5 @@
 import React, { useId } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { HelpTip } from './HelpTip';
@@ -93,16 +94,16 @@ export function SectionTitle({
   tip,
 }: {
   children: React.ReactNode;
-  hint?: string;
+  hint?: React.ReactNode;
   tip?: string;
 }) {
   return (
-    <div className="mb-3 flex items-baseline justify-between">
-      <h2 className="flex items-center gap-1.5 text-lg font-semibold tracking-tight text-slate-100">
+    <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+      <h2 className="flex min-w-0 items-center gap-1.5 text-lg font-semibold tracking-tight text-slate-100">
         {children}
         {tip ? <HelpTip text={tip} align="left" /> : null}
       </h2>
-      {hint ? <span className="text-xs text-slate-500">{hint}</span> : null}
+      {hint ? <span className="shrink-0 whitespace-nowrap text-xs text-slate-500">{hint}</span> : null}
     </div>
   );
 }
@@ -253,7 +254,7 @@ export function Select(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <select
       {...props}
-      className={cn(inputClass, 'appearance-none pr-8', props.className)}
+      className={cn(inputClass, 'select-clean pr-10', props.className)}
     />
   );
 }
@@ -336,7 +337,7 @@ export function Modal({
 
   if (!open) return null;
   const widths = { sm: 'max-w-md', md: 'max-w-2xl', lg: 'max-w-4xl', xl: 'max-w-6xl' } as const;
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-[1000] flex items-end justify-center p-0 sm:items-center sm:p-6">
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} aria-hidden />
       <div
@@ -360,7 +361,8 @@ export function Modal({
         <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
         {footer ? <div className="border-t border-cockpit-700/70 px-5 py-3">{footer}</div> : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

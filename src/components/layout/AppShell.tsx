@@ -7,8 +7,8 @@ import { ToastContainer } from './ToastContainer';
 import { GlobalModals } from './GlobalModals';
 import { CompatibilityNotice } from './CompatibilityNotice';
 import { SensorStatusPills } from '@/components/sensors/SensorStatusPills';
+import { ProfileSwitcher } from '@/components/profiles/ProfileSwitcher';
 import { useAppStore } from '@/store/useAppStore';
-import { useProfileStore } from '@/store/useProfileStore';
 import { launchSession } from '@/hooks/useSessionEngine';
 import { cn } from '@/lib/utils';
 import type { AppView } from '@/types';
@@ -43,7 +43,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const view = useAppStore(s => s.view);
   const setView = useAppStore(s => s.setView);
   const openModal = useAppStore(s => s.openModal);
-  const profile = useProfileStore(s => s.profile);
 
   if (view === 'session') {
     return (
@@ -71,17 +70,17 @@ export function AppShell({ children }: { children: ReactNode }) {
               <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-600">KmsEnCasa</p>
               <h1 className="text-sm font-semibold text-slate-200">{TITLES[view]}</h1>
             </div>
-            <div className="ml-auto flex items-center gap-2">
+            <div className="ml-auto flex items-center gap-3">
               <div className="hidden xl:block">
                 <SensorStatusPills compact />
               </div>
               <button
                 onClick={() => launchSession({ mode: 'free' })}
                 className={cn(
-                  'focus-ring hidden items-center gap-1.5 rounded-full bg-accent px-3.5 py-1.5 text-xs font-semibold text-cockpit-950 hover:bg-accent-soft lg:flex',
+                  'focus-ring hidden min-h-[48px] items-center gap-1.5 rounded-full bg-accent px-5 text-sm font-semibold text-cockpit-950 hover:bg-accent-soft lg:flex',
                 )}
               >
-                <Play size={12} /> Rodar libre
+                <Play size={14} /> Sesión libre
               </button>
               <button
                 onClick={() => openModal('sensors')}
@@ -97,15 +96,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               >
                 <Settings2 size={14} />
               </button>
-              <button
-                onClick={() => setView('profile')}
-                className="focus-ring flex items-center gap-2 rounded-full border border-cockpit-700 bg-cockpit-850 py-1 pl-1 pr-3 text-xs text-slate-300 hover:border-accent/40"
-              >
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-accent/15 text-[10px] font-bold text-accent">
-                  {profile.name.slice(0, 1).toUpperCase()}
-                </span>
-                <span className="hidden max-w-[110px] truncate sm:inline">{profile.name}</span>
-              </button>
+              <ProfileSwitcher />
             </div>
           </div>
           <div className="flex gap-1.5 overflow-x-auto px-4 pb-2 md:hidden">

@@ -75,3 +75,38 @@ export function shouldTriggerFan(params: {
 export function wPerKg(watts: number, weightKg: number): number {
   return weightKg > 0 ? watts / weightKg : 0;
 }
+
+/**
+ * Estima el tiempo de una ruta con la misma física de la app: para cada tramo
+ * calcula la velocidad que se sostendría a una potencia dada y su pendiente.
+ * Se muestrea la ruta para mantenerlo barato aunque tenga miles de puntos.
+ */
+export function estimateRouteDuration(
+  points: Array<{ distance: number; grade: number }>,
+  powerWatts: number,
+  totalMassKg: number,
+): number {
+  if (points.length < 2 || powerWatts <= 0) return 0;
+  const mass = Math.max(40, totalMassKg);
+  const step = Math.max(1, Math.ceil(points.length / 300));
+  let seconds = 0;
+  let previous = points[0];
+  for (let i = step; i < points.length; i += step) {
+    const current = points[i];
+    const segment = current.distance - previous.distance;
+    if (segment > 0) {
+      const grade = (previous.grade + current.grade) / 2;
+      const speedKmh = Math.max(1, speedForPower(powerWatts, grade, { totalMassKg: mass }));
+      seconds += segment / (speedKmh / 3.6);
+    }
+    previous = current;
+  }
+  const last = points[points.length - 1];
+  if (previous.distance < last.distance) {
+    const segment = last.distance - previous.distance;
+    const grade = (previous.grade + last.grade) / 2;
+    const speedKmh = Math.max(1, speedForPower(powerWatts, grade, { totalMassKg: mass }));
+    seconds += segment / (speedKmh / 3.6);
+  }
+  return seconds;
+}
