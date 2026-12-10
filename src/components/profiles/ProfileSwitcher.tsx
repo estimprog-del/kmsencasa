@@ -67,6 +67,7 @@ export function ProfileSwitcher() {
         onClick={() => setOpen(o => !o)}
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-label={`Cambiar de ciclista · ${active?.name ?? 'Ciclista'}`}
         className="focus-ring flex items-center gap-2 rounded-full border border-cockpit-700 bg-cockpit-850 py-1 pl-1 pr-3 text-xs text-slate-300 hover:border-accent/40"
       >
         <span
