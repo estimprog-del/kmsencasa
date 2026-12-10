@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Lock, Pencil, Plus, Users } from 'lucide-react';
 import { useProfileStore } from '@/store/useProfileStore';
 import { useAppStore } from '@/store/useAppStore';
+import { useSessionStore } from '@/store/useSessionStore';
 import { cn } from '@/lib/utils';
 import type { LocalProfile } from '@/types';
 import { PinPrompt } from './PinPrompt';
@@ -18,6 +19,7 @@ export function ProfileSwitcher() {
   const switchProfile = useProfileStore(s => s.switchProfile);
   const verifyPinFor = useProfileStore(s => s.verifyPinFor);
   const setView = useAppStore(s => s.setView);
+  const sessionActive = useSessionStore(s => s.active);
   const [open, setOpen] = useState(false);
   const [creatorOpen, setCreatorOpen] = useState(false);
   const [pinProfile, setPinProfile] = useState<LocalProfile | null>(null);
@@ -48,7 +50,18 @@ export function ProfileSwitcher() {
     };
   }, [open]);
 
+  const afterSwitch = () => {
+    useSessionStore.getState().resetSession();
+    useAppStore.getState().clearHistorySession();
+    setPinProfile(null);
+    setOpen(false);
+  };
+
   const choose = async (profile: LocalProfile) => {
+    if (sessionActive) {
+      useAppStore.getState().toast('Termina o descarta la sesión antes de cambiar de perfil.', 'warning');
+      return;
+    }
     if (profile.id === activeProfileId) {
       setOpen(false);
       return;
@@ -58,7 +71,7 @@ export function ProfileSwitcher() {
       return;
     }
     switchProfile(profile.id);
-    setOpen(false);
+    afterSwitch();
   };
 
   return (
@@ -128,8 +141,7 @@ export function ProfileSwitcher() {
                     const ok = await verifyPinFor(pinProfile.id, pin);
                     if (ok) {
                       switchProfile(pinProfile.id);
-                      setPinProfile(null);
-                      setOpen(false);
+                      afterSwitch();
                     }
                     return ok;
                   } finally {
@@ -143,6 +155,10 @@ export function ProfileSwitcher() {
           <div className="border-t border-cockpit-700/60 p-1.5">
             <button
               onClick={() => {
+                if (sessionActive) {
+                  useAppStore.getState().toast('Termina o descarta la sesión antes de añadir un ciclista.', 'warning');
+                  return;
+                }
                 setCreatorOpen(true);
                 setOpen(false);
               }}
@@ -163,7 +179,14 @@ export function ProfileSwitcher() {
         </div>
       ) : null}
 
-      <ProfileCreator open={creatorOpen} onClose={() => setCreatorOpen(false)} />
+      <ProfileCreator
+        open={creatorOpen}
+        onClose={() => setCreatorOpen(false)}
+        onCreated={() => {
+          useSessionStore.getState().resetSession();
+          useAppStore.getState().clearHistorySession();
+        }}
+      />
     </div>
   );
 }

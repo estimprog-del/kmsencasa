@@ -42,6 +42,7 @@ import { useProfileStore } from '@/store/useProfileStore';
 import { useConsentStore } from '@/store/useConsentStore';
 import { useLibraryStore } from '@/store/useLibraryStore';
 import { useAppStore } from '@/store/useAppStore';
+import { useSessionStore } from '@/store/useSessionStore';
 import { AutosavePill } from '@/components/ui/AutosavePill';
 import { beep, ensureAudio, speak } from '@/lib/audio';
 import { APP, DEFAULT_GEAR_CONFIG } from '@/config/app';
@@ -507,6 +508,8 @@ function DataTab() {
       const encrypted = parseBackupFile(await readFileAsText(file));
       const payload = await decryptBackup(encrypted, pass);
       const result = await applyBackupPayload(payload);
+      useSessionStore.getState().resetSession();
+      useAppStore.getState().clearHistorySession();
       toast(`Backup restaurado (${result.scope === 'device' ? 'todo el dispositivo' : 'perfil'})`, 'success');
     } catch (err) {
       toast((err as Error).message, 'error');
@@ -570,6 +573,8 @@ function DataTab() {
       const encrypted = parseBackupFile(text);
       const payload = await decryptBackup(encrypted, pass);
       const result = await applyBackupPayload(payload);
+      useSessionStore.getState().resetSession();
+      useAppStore.getState().clearHistorySession();
       toast(`Backup de Drive restaurado (${result.scope === 'device' ? 'dispositivo' : 'perfil'})`, 'success');
     } catch (err) {
       toast((err as Error).message, 'error');
