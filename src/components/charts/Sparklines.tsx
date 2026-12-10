@@ -98,14 +98,26 @@ export function WorkoutSparkline({
   height = 52,
   activeIndex,
 }: {
-  blocks: Array<{ id: string; type: string; duration: number; targetMode: 'ftp' | 'watts'; targetValue: number }>;
+  blocks: Array<{
+    id: string;
+    type: string;
+    duration: number;
+    targetMode: 'ftp' | 'watts';
+    targetValue: number;
+    targetEndValue?: number;
+  }>;
   ftp: number;
   height?: number;
   activeIndex?: number;
 }) {
   const total = blocks.reduce((a, b) => a + b.duration, 0) || 1;
-  const watts = (b: (typeof blocks)[number]) => (b.targetMode === 'watts' ? b.targetValue : (b.targetValue / 100) * ftp);
-  const maxW = Math.max(120, ...blocks.map(watts)) * 1.15;
+  const watts = (mode: 'ftp' | 'watts', value: number) => (mode === 'watts' ? value : (value / 100) * ftp);
+  const maxW =
+    Math.max(
+      120,
+      ...blocks.map(b => watts(b.targetMode, b.targetValue)),
+      ...blocks.map(b => watts(b.targetMode, b.targetEndValue ?? b.targetValue)),
+    ) * 1.15;
   const colors: Record<string, string> = {
     warmup: '#38bdf8',
     interval: '#f97316',
@@ -115,25 +127,29 @@ export function WorkoutSparkline({
     steady: '#eab308',
   };
   let x = 0;
-  const rects = blocks.map((b, i) => {
+  const shapes = blocks.map((b, i) => {
     const w = (b.duration / total) * 100;
-    const h = (watts(b) / maxW) * 100;
-    const rect = { x, w, h, color: colors[b.type] ?? '#22d3ee', active: activeIndex === i };
+    const startH = (watts(b.targetMode, b.targetValue) / maxW) * 100;
+    const endH = (watts(b.targetMode, b.targetEndValue ?? b.targetValue) / maxW) * 100;
+    const shape = {
+      x,
+      w,
+      startH,
+      endH,
+      color: colors[b.type] ?? '#22d3ee',
+      active: activeIndex === i,
+    };
     x += w;
-    return rect;
+    return shape;
   });
   return (
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{ height }} className="w-full" role="img" aria-label="Perfil del entrenamiento">
-      {rects.map((r, i) => (
-        <rect
+      {shapes.map((s, i) => (
+        <polygon
           key={i}
-          x={r.x}
-          y={100 - r.h}
-          width={Math.max(r.w - 0.3, 0.4)}
-          height={r.h}
-          fill={r.color}
-          opacity={activeIndex === undefined || r.active ? 0.9 : 0.35}
-          rx="0.6"
+          points={`${s.x},100 ${s.x},${100 - s.startH} ${s.x + Math.max(s.w - 0.3, 0.4)},${100 - s.endH} ${s.x + Math.max(s.w - 0.3, 0.4)},100`}
+          fill={s.color}
+          opacity={activeIndex === undefined || s.active ? 0.9 : 0.35}
         />
       ))}
     </svg>

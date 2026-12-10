@@ -130,7 +130,7 @@ const QUICK_START = [
   {
     icon: Map,
     title: '2 · Elige ruta o entrenamiento',
-    text: 'Importa GPX/FIT/TCX o usa las rutas incluidas. También puedes rodar libre o crear tu propio entrenamiento por bloques.',
+    text: 'Importa GPX/FIT/TCX o usa las rutas incluidas. También puedes importar entrenamientos ZWO/ERG/MRC, rodar libre o crear tu propio entrenamiento por bloques.',
   },
   {
     icon: Gauge,
@@ -156,6 +156,8 @@ const GLOSSARY: Array<{ term: string; text: string }> = [
   { term: 'Spindown', text: 'Calibración del rodillo: pedalea hasta una velocidad concreta y déjate rodar. Depende del fabricante.' },
   { term: 'Fantasma', text: 'Tu mejor marca en una ruta. Se guarda en IndexedDB y compites contra ella en tiempo real.' },
   { term: 'Marchas virtuales', text: 'Caja de cambios simulada (1×24 por defecto) que ajusta desarrollo, resistencia y velocidad virtual.' },
+  { term: 'ZWO / ERG / MRC', text: 'Formatos estándar de entrenamientos indoor (Zwift, TrainerRoad, GoldenCheetah). Se importan como bloques editables, conservando rampas e intervalos.' },
+  { term: 'Web Worker', text: 'Hilo en segundo plano que mantiene el cronómetro de la sesión a 4 Hz aunque cambies de pestaña. Si el navegador no lo soporta, se usa un temporizador normal.' },
   { term: 'Ventana de vista previa', text: 'Próximos 1.000 m del perfil con pendiente actual y siguiente para anticipar el cambio.' },
 ];
 

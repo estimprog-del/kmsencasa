@@ -4,7 +4,7 @@ import { HelpTip } from '@/components/ui/HelpTip';
 import { useSessionStore } from '@/store/useSessionStore';
 import { useProfileStore } from '@/store/useProfileStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
-import { blockTargetWatts, workoutDuration, workoutSteps } from '@/data/workouts';
+import { blockTargetEndWatts, blockTargetWatts, workoutDuration, workoutSteps } from '@/data/workouts';
 import { formatDuration } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 
@@ -86,7 +86,12 @@ export function WorkoutPanel() {
           <div className="mt-2 grid grid-cols-3 gap-2 text-center">
             <div>
               <div className="label">Objetivo</div>
-              <div className="numeric text-xl font-bold text-accent-soft">{stepTarget} W</div>
+              <div className="numeric text-xl font-bold text-accent-soft">
+                {stepTarget} W
+                {current.block.targetEndValue !== undefined ? (
+                  <span className="text-xs font-medium text-slate-400"> → {blockTargetEndWatts(current.block, ftp)} W</span>
+                ) : null}
+              </div>
               <div className="text-[9px] text-slate-600">{Math.round((stepTarget / Math.max(1, ftp)) * 100)}% FTP</div>
             </div>
             <div>

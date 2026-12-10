@@ -18,7 +18,8 @@ Simulador y controlador de rodillos interactivos de ciclismo, 100 % en el navega
 
 - **Web Bluetooth (BLE)**: rodillo FTMS (ERG, simulación con pendiente/Crr/CdA y resistencia manual), pulsómetro, potenciómetro externo con **PowerMatch**, sensor de cadencia y mandos Zwift Click/Play con asistente de mapeo de botones.
 - **Rutas GPX / FIT / TCX** con importación por arrastre, mapa Leaflet, perfil de altitud en Canvas, vista previa de los próximos 1.000 m y **fantasma personal** con mejores tiempos.
-- **Entrenamientos estructurados**: constructor por bloques, 6 entrenamientos oficiales, control ERG, cuenta atrás sonora y avisos de voz en español/inglés.
+- **Entrenamientos estructurados**: constructor por bloques, 6 entrenamientos oficiales, importación **ZWO / ERG / MRC**, control ERG, cuenta atrás sonora y avisos de voz en español/inglés.
+- **Motor de sesión en Web Worker**: el cronómetro sigue avanzando aunque cambies de pestaña o minimices la ventana, y **Wake Lock** mantiene la pantalla encendida mientras entrenas.
 - **Marchas virtuales** configurables (1×24 estilo Zwift Cog por defecto) con desarrollos plato/piñón y rueda.
 - **HUD completo**: potencia (con suavizado configurable: instantánea, 3 s o 10 s), media, NP, cadencia, pulso con zona, velocidad, distancia, tiempo, marcha, pendiente y W/kg. **Sin anuncios durante el entrenamiento.**
 - **Vídeo sincronizado (estilo Rouvy / Kinomap)**: reproduce un vídeo local o de YouTube en ventana acoplada o flotante y ajusta su velocidad de reproducción a tu velocidad virtual.

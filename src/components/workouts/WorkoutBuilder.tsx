@@ -208,11 +208,26 @@ export function WorkoutBuilder({
                   </Button>
                 </div>
               </div>
-              <div className="mt-1 pl-9 text-[10px] text-slate-600">
-                {block.targetMode === 'ftp'
-                  ? `${Math.round((block.targetValue / 100) * ftp)} W a ${ftp} W de FTP`
-                  : `${Math.round((block.targetValue / Math.max(1, ftp)) * 100)}% de tu FTP`}
-                {block.cadence ? ` · ${block.cadence} rpm` : ''}
+              <div className="mt-1 flex flex-wrap items-center gap-2 pl-9 text-[10px] text-slate-600">
+                <span>
+                  {block.targetMode === 'ftp'
+                    ? `${Math.round((block.targetValue / 100) * ftp)} W a ${ftp} W de FTP`
+                    : `${Math.round((block.targetValue / Math.max(1, ftp)) * 100)}% de tu FTP`}
+                  {block.cadence ? ` · ${block.cadence} rpm` : ''}
+                </span>
+                {block.targetEndValue !== undefined ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/10 px-2 py-0.5 text-violet-300">
+                    Rampa → {block.targetEndValue}
+                    {block.targetMode === 'ftp' ? '%' : ' W'}
+                    <button
+                      onClick={() => updateBlock(block.id, { targetEndValue: undefined })}
+                      className="text-violet-300/70 hover:text-violet-200"
+                      aria-label="Quitar objetivo final de la rampa"
+                    >
+                      <X size={10} />
+                    </button>
+                  </span>
+                ) : null}
               </div>
             </div>
           );

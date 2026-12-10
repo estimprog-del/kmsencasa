@@ -9,6 +9,8 @@ import { ghostTimeAtDistance, ghostDistanceAtTime } from '../src/lib/ghost';
 import { bestAveragePower, estimatedFtpFrom20Min } from '../src/lib/efforts';
 import { buildGears } from '../src/lib/gears';
 import { parseHeartRate } from '../src/services/ble/hr';
+import { parseErgMrc } from '../src/services/parsers/workoutFiles';
+import { blockTargetAt } from '../src/data/workouts';
 import type { BackupPayload, SessionRecord } from '../src/types';
 
 const samples = Array.from({ length: 120 }, (_, i) => ({
@@ -106,6 +108,13 @@ async function main() {
   console.log('MEJOR 60s:', bestAveragePower(samples, 60)?.watts, 'W · FTP desde 20min 300W:', estimatedFtpFrom20Min(300));
   const hrView = new DataView(new Uint8Array([0x06, 150]).buffer);
   console.log('PULSO parse:', JSON.stringify(parseHeartRate(hrView)));
+  const mrc = parseErgMrc(
+    `[COURSE HEADER]\nDESCRIPTION = Smoke MRC\nMINUTES PERCENT\n[END COURSE HEADER]\n[COURSE DATA]\n0.00 50\n2.00 70\n4.00 60`,
+    'mrc',
+    'smoke-mrc',
+  );
+  console.log('MRC import:', mrc.blocks.length, 'bloques ·', mrc.blocks.map(b => `${b.targetValue}->${b.targetEndValue ?? b.targetValue}`).join(' '));
+  console.log('RAMPA 50->75% a mitad (FTP 200):', blockTargetAt({ id: 'x', type: 'ramp', duration: 60, targetMode: 'ftp', targetValue: 50, targetEndValue: 75 }, 200, 0.5), 'W');
 }
 
 void main();

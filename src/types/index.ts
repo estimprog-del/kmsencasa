@@ -81,6 +81,8 @@ export interface WorkoutBlock {
   duration: number; // segundos
   targetMode: WorkoutTargetMode;
   targetValue: number; // % FTP (0-200) o vatios absolutos
+  /** Objetivo final para rampas (mismo modo que targetValue). */
+  targetEndValue?: number;
   cadence?: number; // rpm objetivo, opcional
 }
 

@@ -173,6 +173,14 @@ export function detectCompatibility(): CompatibilityReport {
       weight: 5,
       detail: 'Importación de rutas y exportación de sesiones.',
     },
+    {
+      id: 'worker',
+      label: 'Web Worker (cronómetro de sesión)',
+      level: typeof Worker !== 'undefined' ? 'full' : 'partial',
+      weight: 0,
+      detail:
+        'Mantiene el temporizador de la sesión estable cuando cambias de pestaña. Si no está disponible, se usa un temporizador normal con los mismos datos.',
+    },
   ];
 
   const score = Math.round(

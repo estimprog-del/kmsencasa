@@ -1,5 +1,5 @@
 import type { Workout, WorkoutBlock, WorkoutBlockType, WorkoutTargetMode } from '@/types';
-import { uuid } from '@/lib/utils';
+import { clamp, uuid } from '@/lib/utils';
 
 function block(
   type: WorkoutBlockType,
@@ -132,6 +132,20 @@ export function workoutDuration(workout: Workout): number {
 export function blockTargetWatts(block: WorkoutBlock, ftp: number): number {
   if (block.targetMode === 'watts') return Math.round(block.targetValue);
   return Math.round((block.targetValue / 100) * Math.max(1, ftp));
+}
+
+/** Vatios del objetivo final (rampas) o del inicial si no hay final. */
+export function blockTargetEndWatts(block: WorkoutBlock, ftp: number): number {
+  if (block.targetEndValue === undefined) return blockTargetWatts(block, ftp);
+  if (block.targetMode === 'watts') return Math.round(block.targetEndValue);
+  return Math.round((block.targetEndValue / 100) * Math.max(1, ftp));
+}
+
+/** Objetivo interpolado dentro de un bloque (0 = inicio, 1 = final). */
+export function blockTargetAt(block: WorkoutBlock, ftp: number, fraction: number): number {
+  const start = blockTargetWatts(block, ftp);
+  const end = blockTargetEndWatts(block, ftp);
+  return Math.round(start + (end - start) * clamp(fraction, 0, 1));
 }
 
 export interface WorkoutStep {

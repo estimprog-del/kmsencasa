@@ -1,11 +1,14 @@
-import { useState } from 'react';
-import { Dumbbell, Plus } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Dumbbell, Plus, UploadCloud } from 'lucide-react';
 import { Button, EmptyState, Modal, SectionTitle } from '@/components/ui';
+import { HelpTip } from '@/components/ui/HelpTip';
 import { WorkoutCard } from '@/components/workouts/WorkoutCard';
 import { WorkoutBuilder } from '@/components/workouts/WorkoutBuilder';
 import { useLibraryStore } from '@/store/useLibraryStore';
 import { useAppStore } from '@/store/useAppStore';
 import { launchSession } from '@/hooks/useSessionEngine';
+import { importWorkoutFile } from '@/services/parsers/workoutFiles';
+import { cn } from '@/lib/utils';
 import type { Workout } from '@/types';
 
 export function WorkoutsView() {
@@ -16,9 +19,36 @@ export function WorkoutsView() {
   const [builderOpen, setBuilderOpen] = useState(false);
   const [editing, setEditing] = useState<Workout | undefined>(undefined);
   const [pendingDelete, setPendingDelete] = useState<Workout | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const fileRef = useRef<HTMLInputElement | null>(null);
 
   const builtins = workouts.filter(w => w.builtin);
   const custom = workouts.filter(w => !w.builtin);
+
+  const handleFiles = async (files: FileList | File[] | null) => {
+    if (!files || !files.length || importing) return;
+    setImporting(true);
+    try {
+      const existing = new Set(useLibraryStore.getState().workouts.map(w => w.name));
+      for (const file of Array.from(files)) {
+        try {
+          const workout = await importWorkoutFile(file);
+          let name = workout.name.trim() || file.name.replace(/\.[^.]+$/, '');
+          let i = 2;
+          while (existing.has(name)) name = `${workout.name} (${i++})`;
+          existing.add(name);
+          await addWorkout({ ...workout, name });
+          toast(`Entrenamiento «${name}» importado (${workout.blocks.length} bloques)`, 'success');
+        } catch (err) {
+          toast(`${file.name}: ${(err as Error).message}`, 'error');
+        }
+      }
+    } finally {
+      setImporting(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
@@ -26,7 +56,7 @@ export function WorkoutsView() {
         <div>
           <SectionTitle
             hint={`${workouts.length} entrenamientos`}
-            tip="Los bloques se definen en % de tu FTP o en vatios fijos. En sesión el rodillo se controla en ERG y se avisa del siguiente bloque."
+            tip="Los bloques se definen en % de tu FTP o en vatios fijos. Puedes importar ZWO, ERG y MRC, y en sesión el rodillo se controla en ERG con avisos del siguiente bloque."
           >
             Entrenamientos
           </SectionTitle>
@@ -43,6 +73,46 @@ export function WorkoutsView() {
             <Plus size={15} /> Crear entrenamiento
           </Button>
         ) : null}
+      </div>
+
+      <div
+        onDragOver={e => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={e => {
+          e.preventDefault();
+          setDragging(false);
+          void handleFiles(e.dataTransfer.files);
+        }}
+        className={cn(
+          'flex flex-col gap-2 rounded-2xl border-2 border-dashed px-4 py-3 transition-colors sm:flex-row sm:items-center',
+          dragging ? 'border-accent bg-accent/5' : 'border-cockpit-600 bg-cockpit-900/40',
+        )}
+      >
+        <UploadCloud size={20} className={importing ? 'animate-pulse text-accent' : 'text-slate-500'} />
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-1 text-xs font-medium text-slate-300">
+            Importar entrenamiento estándar
+            <HelpTip
+              align="left"
+              text="ZWO (Zwift), ERG y MRC (TrainerRoad, GoldenCheetah, ErgPlanet…). Las rampas y los intervalos repetidos se convierten en bloques editables. También puedes arrastrar los archivos."
+            />
+          </p>
+          <p className="text-[11px] text-slate-500">.zwo · .erg · .mrc · se procesan en tu navegador</p>
+        </div>
+        <Button size="sm" variant="secondary" disabled={importing} onClick={() => fileRef.current?.click()}>
+          {importing ? 'Importando…' : 'Elegir archivos'}
+        </Button>
+        <input
+          ref={fileRef}
+          type="file"
+          multiple
+          accept=".zwo,.erg,.mrc"
+          className="hidden"
+          onChange={e => void handleFiles(e.target.files)}
+        />
       </div>
 
       {builderOpen ? (

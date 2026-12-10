@@ -20,7 +20,7 @@ import { gearGradeOffset, resistanceToGrade, shouldTriggerFan, speedForPower } f
 import { ghostDistanceAtTime, ghostTimeAtDistance } from '@/lib/ghost';
 import { cancelSpeech, countdownBeep, ensureAudio, speak } from '@/lib/audio';
 import { installWakeLockReacquire, releaseWakeLock, requestWakeLock } from '@/lib/wakeLock';
-import { blockTargetWatts, stepAtTime, workoutDuration } from '@/data/workouts';
+import { blockTargetAt, blockTargetWatts, stepAtTime, workoutDuration } from '@/data/workouts';
 import type { ControlMode, SessionRecord, TelemetrySample } from '@/types';
 
 interface EngineRefs {
@@ -215,7 +215,7 @@ export function useSessionEngine(): void {
   }, []);
 
   useEffect(() => {
-    const id = window.setInterval(() => {
+    const tick = () => {
       const r = refs.current;
       const now = performance.now();
       const dt = clamp((now - r.lastTs) / 1000, 0, 1);
@@ -336,6 +336,18 @@ export function useSessionEngine(): void {
         }
         stepPatch.stepElapsed = Math.round(workoutTime - stepInfo.step.startSec);
         stepPatch.stepRemaining = Math.round(remaining);
+
+        // Rampas importadas (ZWO/ERG/MRC): el objetivo se interpola dentro del bloque.
+        if (stepInfo.step.block.targetEndValue !== undefined) {
+          const fraction =
+            (workoutTime - stepInfo.step.startSec) / Math.max(1, stepInfo.step.endSec - stepInfo.step.startSec);
+          const live = blockTargetAt(stepInfo.step.block, profile.ftp, fraction);
+          const current = stepPatch.targetPower ?? state.targetPower;
+          if (Math.abs(live - current) >= 1) {
+            stepPatch.targetPower = live;
+            stepPatch.stepTarget = live;
+          }
+        }
       }
 
       /* ---------------- Control del rodillo ---------------- */
@@ -470,9 +482,42 @@ export function useSessionEngine(): void {
         lap,
         ...stepPatch,
       });
-    }, 250);
 
-    return () => window.clearInterval(id);
+      // La finalización por ruta se hace aquí (no en un timer aparte) para que
+      // siga funcionando con la pestaña en segundo plano.
+      if (state.route && distance >= state.route.distance - 0.5) {
+        finalizeSession(true);
+      }
+    };
+
+    let worker: Worker | null = null;
+    let fallback: number | null = null;
+    const startFallback = () => {
+      if (fallback === null) fallback = window.setInterval(tick, 250);
+    };
+    try {
+      worker = new Worker(new URL('../workers/sessionTimer.worker.ts', import.meta.url), { type: 'module' });
+      worker.onmessage = (event: MessageEvent<{ type?: string }>) => {
+        if (event.data?.type === 'tick') tick();
+      };
+      worker.onerror = () => {
+        worker?.terminate();
+        worker = null;
+        startFallback();
+      };
+      worker.postMessage({ type: 'start', intervalMs: 250 });
+    } catch {
+      // Navegadores sin workers: temporizador normal.
+      startFallback();
+    }
+
+    return () => {
+      if (worker) {
+        worker.postMessage({ type: 'stop' });
+        worker.terminate();
+      }
+      if (fallback !== null) window.clearInterval(fallback);
+    };
   }, []);
 }
 
