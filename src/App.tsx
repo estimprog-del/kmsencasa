@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
 import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
 import { ProfileGate } from '@/components/profiles/ProfileGate';
+import { Spinner } from '@/components/ui/Spinner';
 import { DashboardView } from '@/views/DashboardView';
 import { WorkoutsView } from '@/views/WorkoutsView';
 import { AchievementsView } from '@/views/AchievementsView';
@@ -32,9 +33,7 @@ function LoadingScreen() {
         <p className="text-lg font-bold tracking-tight text-white">KmsEnCasa</p>
         <p className="mt-1 text-xs text-slate-500">Cargando tus datos locales…</p>
       </div>
-      <div className="h-1 w-40 overflow-hidden rounded-full bg-cockpit-800">
-        <div className="h-full w-1/2 animate-pulse rounded-full bg-accent" />
-      </div>
+      <Spinner size={20} className="text-accent" />
     </div>
   );
 }
@@ -43,7 +42,7 @@ function ViewFallback() {
   return (
     <div className="flex min-h-[50vh] items-center justify-center">
       <div className="flex flex-col items-center gap-2">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-cockpit-700 border-t-accent" />
+        <Spinner size={28} className="text-accent" />
         <span className="text-[11px] text-slate-500">Cargando módulo…</span>
       </div>
     </div>
@@ -96,6 +95,15 @@ export default function App() {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, [syncFromHash]);
+
+  // Limpia el ?v= que usa el actualizador para forzar contenido fresco.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('v')) {
+      url.searchParams.delete('v');
+      window.history.replaceState(null, '', url.toString());
+    }
+  }, []);
 
   if (!ready) return <LoadingScreen />;
 

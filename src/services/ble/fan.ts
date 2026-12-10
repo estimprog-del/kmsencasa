@@ -63,15 +63,27 @@ export interface FanContext {
   power: number;
 }
 
+export interface FanResult {
+  webhookAttempted: boolean;
+  webhookOk: boolean;
+  bleAttempted: boolean;
+  bleOk: boolean;
+}
+
 /** Envía el estado (on/off) al webhook y/o al ventilador BLE. */
-export async function sendFanState(on: boolean, fan: FanConfig, context: FanContext): Promise<void> {
-  const jobs: Array<Promise<void>> = [];
+export async function sendFanState(on: boolean, fan: FanConfig, context: FanContext): Promise<FanResult> {
+  const result: FanResult = {
+    webhookAttempted: !!fan.webhookUrl,
+    webhookOk: false,
+    bleAttempted: !!fanCharacteristic,
+    bleOk: false,
+  };
 
   if (fan.webhookUrl) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 4000);
-    jobs.push(
-      fetch(fan.webhookUrl, {
+    try {
+      const response = await fetch(fan.webhookUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -86,29 +98,28 @@ export async function sendFanState(on: boolean, fan: FanConfig, context: FanCont
           timestamp: Date.now(),
         }),
         signal: controller.signal,
-      })
-        .then(() => undefined)
-        .catch(() => undefined)
-        .finally(() => clearTimeout(timeout)),
-    );
+      });
+      result.webhookOk = response.ok;
+    } catch {
+      result.webhookOk = false;
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 
   if (fanCharacteristic) {
     const value = hexToBytes(on ? fan.bleOnValue || '01' : fan.bleOffValue || '00');
-    jobs.push(
-      (async () => {
-        try {
-          if (typeof fanCharacteristic!.writeValueWithoutResponse === 'function') {
-            await fanCharacteristic!.writeValueWithoutResponse(value as unknown as BufferSource);
-          } else {
-            await fanCharacteristic!.writeValue(value as unknown as BufferSource);
-          }
-        } catch {
-          /* el ventilador BLE es opcional */
-        }
-      })(),
-    );
+    try {
+      if (typeof fanCharacteristic.writeValueWithoutResponse === 'function') {
+        await fanCharacteristic.writeValueWithoutResponse(value as unknown as BufferSource);
+      } else {
+        await fanCharacteristic.writeValue(value as unknown as BufferSource);
+      }
+      result.bleOk = true;
+    } catch {
+      result.bleOk = false;
+    }
   }
 
-  await Promise.all(jobs);
+  return result;
 }

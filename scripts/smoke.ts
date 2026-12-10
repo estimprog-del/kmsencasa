@@ -43,6 +43,10 @@ const session: SessionRecord = {
   tss: 40,
   samples,
   ghost: samples.map(s => ({ t: s.t, distance: s.distance })),
+  laps: [
+    { index: 1, startT: 0, endT: 60, duration: 60, distance: 500, avgPower: 175, avgHr: 138 },
+    { index: 2, startT: 60, endT: 120, duration: 60, distance: 500, avgPower: 185, avgHr: 142 },
+  ],
   completed: true,
 };
 
@@ -70,10 +74,11 @@ async function main() {
     }
   });
   const records = ((parsed.activity as { records?: unknown[] } | undefined)?.records ?? parsed.records ?? []) as unknown[];
-  console.log('FIT re-parsed records:', records.length, 'first:', JSON.stringify(records[0]));
+  const fitLaps = ((parsed.activity as { laps?: unknown[] } | undefined)?.laps ?? parsed.laps ?? []) as unknown[];
+  console.log('FIT re-parsed records:', records.length, 'laps:', fitLaps.length, 'first:', JSON.stringify(records[0]));
 
   const tcx = sessionToTcx(session);
-  console.log('TCX trackpoints:', (tcx.match(/<Trackpoint>/g) ?? []).length, 'has watts:', tcx.includes('<Watts>'));
+  console.log('TCX trackpoints:', (tcx.match(/<Trackpoint>/g) ?? []).length, 'laps:', (tcx.match(/<Lap /g) ?? []).length, 'has watts:', tcx.includes('<Watts>'));
 
   const payload = {
     version: 1,

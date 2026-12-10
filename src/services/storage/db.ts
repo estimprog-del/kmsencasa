@@ -10,7 +10,7 @@ import type {
 
 interface KmsDB extends DBSchema {
   kv: {
-    key: 'profile' | 'settings' | 'missedWorkout';
+    key: 'profile' | 'settings' | 'missedWorkout' | 'builtinWorkoutVersion';
     value: unknown;
   };
   profiles: { key: string; value: LocalProfile };
@@ -47,12 +47,12 @@ export function getDb(): Promise<IDBPDatabase<KmsDB>> {
   return dbPromise;
 }
 
-export async function kvGet<T>(key: 'profile' | 'settings'): Promise<T | undefined> {
+export async function kvGet<T>(key: 'profile' | 'settings' | 'builtinWorkoutVersion'): Promise<T | undefined> {
   const db = await getDb();
   return (await db.get('kv', key)) as T | undefined;
 }
 
-export async function kvSet(key: 'profile' | 'settings', value: unknown): Promise<void> {
+export async function kvSet(key: 'profile' | 'settings' | 'builtinWorkoutVersion', value: unknown): Promise<void> {
   const db = await getDb();
   await db.put('kv', value, key);
 }
@@ -79,6 +79,36 @@ export async function deleteProfileRecord(id: string): Promise<void> {
 export async function clearProfiles(): Promise<void> {
   const db = await getDb();
   await db.clear('profiles');
+}
+
+/**
+ * Borra un perfil y todos sus datos privados en una única transacción.
+ * Las rutas (compartidas) y los entrenamientos oficiales se conservan.
+ */
+export async function deleteProfileData(profileId: string): Promise<void> {
+  const db = await getDb();
+  const tx = db.transaction(['profiles', 'sessions', 'workouts', 'achievements', 'ghosts'], 'readwrite');
+  const owns = (recordProfileId: string | undefined, key?: string) =>
+    (recordProfileId ?? 'default') === profileId || !!key?.startsWith(`${profileId}:`);
+
+  const sessions = await tx.objectStore('sessions').getAll();
+  for (const session of sessions) {
+    if (owns(session.profileId, session.id)) await tx.objectStore('sessions').delete(session.id);
+  }
+  const workouts = await tx.objectStore('workouts').getAll();
+  for (const workout of workouts) {
+    if (!workout.builtin && owns(workout.profileId, workout.id)) await tx.objectStore('workouts').delete(workout.id);
+  }
+  const achievements = await tx.objectStore('achievements').getAll();
+  for (const achievement of achievements) {
+    if (owns(achievement.profileId, achievement.id)) await tx.objectStore('achievements').delete(achievement.id);
+  }
+  const ghosts = await tx.objectStore('ghosts').getAll();
+  for (const ghost of ghosts) {
+    if (owns(ghost.profileId, ghost.routeId)) await tx.objectStore('ghosts').delete(ghost.routeId);
+  }
+  await tx.objectStore('profiles').delete(profileId);
+  await tx.done;
 }
 
 export async function getAllRoutes(): Promise<RouteData[]> {

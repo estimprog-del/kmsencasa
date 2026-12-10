@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Dumbbell, Plus, UploadCloud } from 'lucide-react';
 import { Badge, Button, EmptyState, Modal } from '@/components/ui';
+import { Spinner } from '@/components/ui/Spinner';
 import { HelpTip } from '@/components/ui/HelpTip';
 import { WorkoutCard } from '@/components/workouts/WorkoutCard';
 import { WorkoutBuilder } from '@/components/workouts/WorkoutBuilder';
@@ -92,6 +93,9 @@ export function WorkoutsView() {
           while (existing.has(name)) name = `${workout.name} (${i++})`;
           existing.add(name);
           await addWorkout({ ...workout, name });
+          if (workout.blocks.length >= 400) {
+            toast(`«${name}» tiene muchos bloques: se han conservado los primeros 400.`, 'warning');
+          }
           toast(`Entrenamiento «${name}» importado (${workout.blocks.length} bloques)`, 'success');
         } catch (err) {
           toast(`${file.name}: ${(err as Error).message}`, 'error');
@@ -176,10 +180,16 @@ export function WorkoutsView() {
               text="ZWO (Zwift), ERG y MRC (TrainerRoad, GoldenCheetah, ErgPlanet…). Las rampas y los intervalos repetidos se convierten en bloques editables. También puedes arrastrar los archivos."
             />
           </p>
-          <p className="text-[11px] text-slate-500">.zwo · .erg · .mrc · se procesan en tu navegador</p>
+          <p className="text-[11px] text-slate-500">.zwo · .erg · .mrc · si no indican unidad: ERG en vatios y MRC en % FTP</p>
         </div>
         <Button size="sm" variant="secondary" disabled={importing} onClick={() => fileRef.current?.click()}>
-          {importing ? 'Importando…' : 'Elegir archivos'}
+          {importing ? (
+            <>
+              <Spinner size={13} /> Importando…
+            </>
+          ) : (
+            'Elegir archivos'
+          )}
         </Button>
         <input
           ref={fileRef}
@@ -354,6 +364,7 @@ export function WorkoutsView() {
                         </td>
                         <td className="px-2.5 py-1.5 font-mono">{formatDuration(step.block.duration)}</td>
                         <td className="px-2.5 py-1.5">
+                          {step.block.freeEffort ? 'Libre · ' : ''}
                           {step.block.targetMode === 'ftp'
                             ? `${step.block.targetValue}%${step.block.targetEndValue !== undefined ? `→${step.block.targetEndValue}%` : ''}`
                             : `${step.block.targetValue} W${step.block.targetEndValue !== undefined ? `→${step.block.targetEndValue} W` : ''}`}

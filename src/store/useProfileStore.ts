@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { LocalProfile, RiderProfile } from '@/types';
 import {
+  deleteProfileData,
   getAllProfiles,
   putProfileRecord,
 } from '@/services/storage/db';
@@ -29,6 +30,7 @@ interface ProfileState {
   updateBike: (patch: Partial<RiderProfile['bike']>) => void;
   addProfile: (input: NewProfileInput) => Promise<LocalProfile>;
   switchProfile: (id: string) => boolean;
+  deleteProfile: (id: string) => Promise<boolean>;
   setPin: (id: string, pin: string | null) => Promise<void>;
   verifyPinFor: (id: string, pin: string) => Promise<boolean>;
   reset: () => void;
@@ -131,6 +133,21 @@ export const useProfileStore = create<ProfileState>()((set, get) => ({
     if (!target) return false;
     localStorage.setItem(ACTIVE_PROFILE_KEY, id);
     set({ activeProfileId: id, profile: target });
+    return true;
+  },
+
+  deleteProfile: async id => {
+    const state = get();
+    if (state.profiles.length <= 1) return false;
+    if (!state.profiles.some(p => p.id === id)) return false;
+    await deleteProfileData(id);
+    const profiles = state.profiles.filter(p => p.id !== id);
+    let active = profiles.find(p => p.id === state.activeProfileId);
+    if (!active) {
+      active = profiles[0];
+      localStorage.setItem(ACTIVE_PROFILE_KEY, active.id);
+    }
+    set({ profiles, activeProfileId: active.id, profile: active });
     return true;
   },
 

@@ -78,14 +78,23 @@ export function WorkoutPanel() {
           </div>
           <div className="mt-2 grid grid-cols-3 gap-2 text-center">
             <div>
-              <div className="label">Objetivo</div>
-              <div className="numeric text-xl font-bold text-accent-soft">
-                {stepTarget} W
-                {current.block.targetEndValue !== undefined ? (
-                  <span className="text-xs font-medium text-slate-400"> → {blockTargetEndWatts(current.block, ftp)} W</span>
-                ) : null}
-              </div>
-              <div className="text-[9px] text-slate-600">{Math.round((stepTarget / Math.max(1, ftp)) * 100)}% FTP</div>
+              <div className="label">{current.block.freeEffort ? 'Esfuerzo libre' : 'Objetivo'}</div>
+              {current.block.freeEffort ? (
+                <>
+                  <div className="numeric text-xl font-bold text-violet-300">LIBRE</div>
+                  <div className="text-[9px] text-slate-600">referencia {stepTarget} W · ERG off</div>
+                </>
+              ) : (
+                <>
+                  <div className="numeric text-xl font-bold text-accent-soft">
+                    {stepTarget} W
+                    {current.block.targetEndValue !== undefined ? (
+                      <span className="text-xs font-medium text-slate-400"> → {blockTargetEndWatts(current.block, ftp)} W</span>
+                    ) : null}
+                  </div>
+                  <div className="text-[9px] text-slate-600">{Math.round((stepTarget / Math.max(1, ftp)) * 100)}% FTP</div>
+                </>
+              )}
             </div>
             <div>
               <div className="label">Restante</div>

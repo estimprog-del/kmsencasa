@@ -6,6 +6,7 @@ import { CookieBanner } from './CookieBanner';
 import { ToastContainer } from './ToastContainer';
 import { GlobalModals } from './GlobalModals';
 import { CompatibilityNotice } from './CompatibilityNotice';
+import { UpdateBanner } from './UpdateBanner';
 import { SensorStatusPills } from '@/components/sensors/SensorStatusPills';
 import { ProfileSwitcher } from '@/components/profiles/ProfileSwitcher';
 import { useAppStore } from '@/store/useAppStore';
@@ -109,6 +110,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
 
         <CompatibilityNotice />
+        <UpdateBanner />
         <main className="flex-1 px-4 py-5 md:px-8 md:py-7">{children}</main>
         <Footer />
       </div>

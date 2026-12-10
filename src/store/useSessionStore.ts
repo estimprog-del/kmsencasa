@@ -73,6 +73,7 @@ interface SessionState {
   maxHr: number;
   avgCadence: number;
   lap: number;
+  lapStarts: number[];
   view: SessionView;
   mapZoom: number;
   ghost: GhostTrack | null;
@@ -80,6 +81,7 @@ interface SessionState {
   ghostDistance: number | null;
   ghostDelta: number | null;
   fanOn: boolean;
+  wakeLockActive: boolean;
   routePosition: RoutePosition | null;
   preview: RoutePreview | null;
   summary: SessionRecord | null;
@@ -101,6 +103,7 @@ interface SessionState {
   setMapZoom: (zoom: number) => void;
   skipInterval: () => void;
   applyButtonAction: (action: ButtonAction) => void;
+  markLap: () => void;
   patchLive: (patch: Partial<SessionState>) => void;
   addSample: (sample: TelemetrySample) => void;
   setFanOn: (on: boolean) => void;
@@ -160,6 +163,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
   maxHr: 0,
   avgCadence: 0,
   lap: 1,
+  lapStarts: [0],
   view: 'hud',
   mapZoom: 15,
   ghost: null,
@@ -167,6 +171,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
   ghostDistance: null,
   ghostDelta: null,
   fanOn: false,
+  wakeLockActive: false,
   routePosition: null,
   preview: null,
   summary: null,
@@ -226,6 +231,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
       maxHr: 0,
       avgCadence: 0,
       lap: 1,
+      lapStarts: [0],
       view: args.mode === 'route' ? 'map' : 'hud',
       mapZoom: 15,
       ghost: args.ghost ?? null,
@@ -233,6 +239,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
       ghostDistance: args.ghost ? 0 : null,
       ghostDelta: null,
       fanOn: false,
+      wakeLockActive: false,
       routePosition: null,
       preview: null,
       summary: null,
@@ -329,7 +336,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
         state.nudgePower(-10);
         break;
       case 'lap':
-        set({ lap: state.lap + 1 });
+        state.markLap();
         break;
       case 'zoom_map':
         state.setMapZoom(state.mapZoom >= 18 ? 12 : state.mapZoom + 2);
@@ -338,6 +345,13 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
   },
 
   patchLive: patch => set(patch),
+
+  markLap: () => {
+    const state = get();
+    const at = Math.round(state.elapsed);
+    if (state.lapStarts.length && at - state.lapStarts[state.lapStarts.length - 1] < 2) return;
+    set({ lap: state.lap + 1, lapStarts: [...state.lapStarts, at] });
+  },
 
   addSample: sample => {
     const prev = get();

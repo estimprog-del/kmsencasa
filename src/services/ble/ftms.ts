@@ -130,3 +130,29 @@ export function ftmsResultLabel(code: number): string {
       return `Código ${code}`;
   }
 }
+
+/** Nombre legible del opcode del control point (para logs y errores). */
+export function ftmsOpcodeLabel(opcode: number): string {
+  switch (opcode) {
+    case BLE.ftms.requestControl:
+      return 'Request Control';
+    case BLE.ftms.reset:
+      return 'Reset';
+    case BLE.ftms.setTargetResistance:
+      return 'Set Resistance';
+    case BLE.ftms.setTargetPower:
+      return 'Set Target Power';
+    case BLE.ftms.startResume:
+      return 'Start/Resume';
+    case BLE.ftms.stopPause:
+      return 'Stop/Pause';
+    case BLE.ftms.setTargetCadence:
+      return 'Set Cadence';
+    case BLE.ftms.setSimulationParams:
+      return 'Set Simulation';
+    case BLE.ftms.spinDownControl:
+      return 'Spin Down';
+    default:
+      return `Opcode 0x${opcode.toString(16)}`;
+  }
+}

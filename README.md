@@ -31,6 +31,7 @@ Simulador y controlador de rodillos interactivos de ciclismo, 100 % en el navega
 - **Ayuda integrada**: pantalla de ayuda completa y botones `?` contextuales en las secciones principales.
 - **Rutas incluidas**: 11 GPX reales en `public/rutas/` (puertos, gran fondos, vueltas) importables con un clic.
 - **Multi-perfil local**: varios ciclistas en el mismo dispositivo (historial, logros, entrenamientos y fantasmas separados; rutas y sensores compartidos), cambio en un clic, pantalla «¿Quién va a rodar hoy?» y PIN opcional de 4 dígitos. Sin cuentas.
+- **Actualizaciones controladas y offline**: service worker con caché versionada; la app avisa cuando hay una versión nueva pero **nunca recarga sola** (tampoco durante una sesión): el usuario decide cuándo actualizar.
 
 ## Stack
 

@@ -13,6 +13,7 @@ import {
   simulationCommand,
   spinDownCommand,
   ftmsResultLabel,
+  ftmsOpcodeLabel,
 } from './ftms';
 import { parseHeartRate } from './hr';
 import { parseCsc, parseCyclingPower } from './power';
@@ -157,7 +158,9 @@ class BleManager {
             waiter.resolve(res.success);
           }
           this.events.onControlResponse?.(res.requestOpcode, res.resultCode, res.success);
-          if (!res.success) this.log(`FTMS: ${ftmsResultLabel(res.resultCode)}`, 'warn');
+          if (!res.success) {
+            this.log(`FTMS ${ftmsOpcodeLabel(res.requestOpcode)}: ${ftmsResultLabel(res.resultCode)}`, 'warn');
+          }
         });
       } catch {
         this.trainerControl = null;
@@ -170,9 +173,20 @@ class BleManager {
       this.emitStatus('trainer', true, device.name ?? 'Rodillo FTMS', battery);
       this.log(`Rodillo conectado: ${device.name ?? 'FTMS'}`);
       if (this.trainerControl) {
-        const controlled = await this.enqueueControl(requestControlCommand());
-        if (!controlled) this.log('El rodillo no confirmó el control; se intentará igualmente.', 'warn');
-        await this.enqueueControl(startCommand());
+        // Algunos rodillos (Elite, Tacx…) necesitan un instante tras conectar
+        // antes de aceptar el control point.
+        await new Promise(resolve => setTimeout(resolve, 250));
+        let controlled = await this.enqueueControl(requestControlCommand());
+        if (!controlled) {
+          await new Promise(resolve => setTimeout(resolve, 400));
+          controlled = await this.enqueueControl(requestControlCommand());
+        }
+        if (controlled) {
+          const started = await this.enqueueControl(startCommand());
+          if (!started) this.log('FTMS Start/Resume no confirmado; se intentará controlar igualmente.', 'warn');
+        } else {
+          this.log('No se pudo obtener el control del rodillo (¿otra app o dispositivo conectado?).', 'warn');
+        }
       }
       return true;
     } catch (err) {

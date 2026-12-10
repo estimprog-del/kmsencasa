@@ -44,6 +44,7 @@ import { useLibraryStore } from '@/store/useLibraryStore';
 import { useAppStore } from '@/store/useAppStore';
 import { useSessionStore } from '@/store/useSessionStore';
 import { AutosavePill } from '@/components/ui/AutosavePill';
+import { Spinner } from '@/components/ui/Spinner';
 import { beep, ensureAudio, speak } from '@/lib/audio';
 import { APP, DEFAULT_GEAR_CONFIG } from '@/config/app';
 import { ENV } from '@/config/env';
@@ -533,6 +534,21 @@ function DataTab() {
     setSelectedFile(prev => prev || files[0]?.id || '');
   };
 
+  const failDrive = (err: unknown) => {
+    const message = (err as Error).message;
+    if (/\b401\b/.test(message)) {
+      setDriveToken(null);
+      setDriveFiles([]);
+      setSelectedFile('');
+      const friendly = 'La sesión de Google ha caducado. Vuelve a iniciar sesión.';
+      setDriveError(friendly);
+      toast(friendly, 'warning');
+    } else {
+      setDriveError(message);
+      toast(message, 'error');
+    }
+  };
+
   const signIn = async () => {
     const clientId = settings.googleClientId.trim() || ENV.googleClientId;
     if (!clientId) {
@@ -549,11 +565,14 @@ function DataTab() {
     } catch (err) {
       const message = (err as Error).message;
       const blocked = /access_denied|acceso bloqueado|verificaci[oó]n|tester|policy/i.test(message);
-      const friendly = blocked
-        ? 'Google bloqueó el acceso (403 access_denied). Añade tu cuenta como usuario de prueba en la pantalla de consentimiento OAuth o publica la app.'
-        : message;
-      setDriveError(friendly);
-      toast(friendly, 'error');
+      if (blocked) {
+        const friendly =
+          'Google bloqueó el acceso (403 access_denied). Añade tu cuenta como usuario de prueba en la pantalla de consentimiento OAuth o publica la app.';
+        setDriveError(friendly);
+        toast(friendly, 'error');
+      } else {
+        failDrive(err);
+      }
     } finally {
       setBusy(null);
     }
@@ -572,7 +591,7 @@ function DataTab() {
       await refreshDrive(driveToken);
       toast('Backup cifrado subido a Google Drive', 'success');
     } catch (err) {
-      toast((err as Error).message, 'error');
+      failDrive(err);
     } finally {
       setBusy(null);
     }
@@ -592,7 +611,7 @@ function DataTab() {
       useAppStore.getState().clearHistorySession();
       toast(`Backup de Drive restaurado (${result.scope === 'device' ? 'dispositivo' : 'perfil'})`, 'success');
     } catch (err) {
-      toast((err as Error).message, 'error');
+      failDrive(err);
     } finally {
       setBusy(null);
     }
@@ -657,10 +676,12 @@ function DataTab() {
           <CardTitle title="Backup local" subtitle="Archivo .kmscasa cifrado" icon={<HardDriveDownload size={16} />} />
           <div className="flex flex-wrap gap-2">
             <Button variant="primary" onClick={() => void exportLocal()} disabled={busy !== null}>
-              <FileDown size={14} /> {busy === 'export' ? 'Cifrando…' : 'Exportar backup'}
+              {busy === 'export' ? <Spinner size={13} /> : <FileDown size={14} />}
+              {busy === 'export' ? 'Cifrando…' : 'Exportar backup'}
             </Button>
             <Button onClick={() => fileRef.current?.click()} disabled={busy !== null}>
-              <FileUp size={14} /> {busy === 'import' ? 'Restaurando…' : 'Importar backup'}
+              {busy === 'import' ? <Spinner size={13} /> : <FileUp size={14} />}
+              {busy === 'import' ? 'Restaurando…' : 'Importar backup'}
             </Button>
             <input
               ref={fileRef}
@@ -703,10 +724,12 @@ function DataTab() {
             {driveToken ? (
               <>
                 <Button size="sm" variant="primary" onClick={() => void uploadDrive()} disabled={busy !== null}>
-                  <CloudUpload size={13} /> {busy === 'upload' ? 'Subiendo…' : 'Subir backup'}
+                  {busy === 'upload' ? <Spinner size={13} /> : <CloudUpload size={13} />}
+                  {busy === 'upload' ? 'Subiendo…' : 'Subir backup'}
                 </Button>
                 <Button size="sm" onClick={() => void restoreDrive()} disabled={!selectedFile || busy !== null}>
-                  <CloudDownload size={13} /> {busy === 'restore' ? 'Restaurando…' : 'Restaurar seleccionado'}
+                  {busy === 'restore' ? <Spinner size={13} /> : <CloudDownload size={13} />}
+                  {busy === 'restore' ? 'Restaurando…' : 'Restaurar seleccionado'}
                 </Button>
                 <Button
                   size="sm"
@@ -724,7 +747,8 @@ function DataTab() {
               </>
             ) : (
               <Button size="sm" variant="primary" onClick={() => void signIn()} disabled={busy !== null}>
-                <Cloud size={13} /> {busy === 'signin' ? 'Conectando…' : 'Iniciar sesión con Google'}
+                {busy === 'signin' ? <Spinner size={13} /> : <Cloud size={13} />}
+                {busy === 'signin' ? 'Conectando…' : 'Iniciar sesión con Google'}
               </Button>
             )}
             <Button size="sm" variant="ghost" onClick={() => openModal('google-help')}>

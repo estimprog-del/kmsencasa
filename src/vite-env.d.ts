@@ -13,6 +13,9 @@ interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
 
+/** Id del build actual, inyectado por vite.config.ts (GITHUB_SHA o timestamp). */
+declare const __BUILD_ID__: string;
+
 // Tipos propios ya declarados en:
 // - types/web-bluetooth.d.ts
 // - types/fit-file-parser.d.ts

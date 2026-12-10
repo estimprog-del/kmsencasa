@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, Lock, Pencil, Plus, Users } from 'lucide-react';
+import { Check, ChevronDown, Lock, Pencil, Plus, Trash2, Users } from 'lucide-react';
+import { Button, Modal } from '@/components/ui';
 import { useProfileStore } from '@/store/useProfileStore';
 import { useAppStore } from '@/store/useAppStore';
 import { useSessionStore } from '@/store/useSessionStore';
@@ -19,12 +20,15 @@ export function ProfileSwitcher() {
   const activeProfileId = useProfileStore(s => s.activeProfileId);
   const switchProfile = useProfileStore(s => s.switchProfile);
   const verifyPinFor = useProfileStore(s => s.verifyPinFor);
+  const deleteProfile = useProfileStore(s => s.deleteProfile);
   const setView = useAppStore(s => s.setView);
   const sessionActive = useSessionStore(s => s.active);
   const [open, setOpen] = useState(false);
   const [creatorOpen, setCreatorOpen] = useState(false);
   const [pinProfile, setPinProfile] = useState<LocalProfile | null>(null);
   const [pinBusy, setPinBusy] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<LocalProfile | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
 
   const active = profiles.find(p => p.id === activeProfileId) ?? profiles[0];
@@ -103,12 +107,15 @@ export function ProfileSwitcher() {
             {profiles.map(profile => {
               const isActive = profile.id === activeProfileId;
               return (
-                <li key={profile.id}>
+                <li
+                  key={profile.id}
+                  className={cn('flex items-center gap-1 rounded-xl pr-1', isActive && 'bg-accent/10')}
+                >
                   <button
                     onClick={() => void choose(profile)}
                     className={cn(
-                      'flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left transition-colors',
-                      isActive ? 'bg-accent/10' : 'hover:bg-cockpit-800',
+                      'flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2 py-2 text-left transition-colors',
+                      !isActive && 'hover:bg-cockpit-800',
                     )}
                   >
                     <span
@@ -125,6 +132,16 @@ export function ProfileSwitcher() {
                     </span>
                     {isActive ? <Check size={14} className="shrink-0 text-accent" /> : profile.pinHash ? <Lock size={12} className="shrink-0 text-slate-500" /> : null}
                   </button>
+                  {profiles.length > 1 ? (
+                    <button
+                      onClick={() => setDeleteTarget(profile)}
+                      className="rounded-lg p-1.5 text-slate-600 transition-colors hover:bg-red-500/10 hover:text-red-300"
+                      aria-label={`Eliminar perfil ${profile.name}`}
+                      title="Eliminar perfil"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  ) : null}
                 </li>
               );
             })}
@@ -179,6 +196,48 @@ export function ProfileSwitcher() {
           </div>
         </div>
       ) : null}
+
+      <Modal
+        open={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        title="Eliminar perfil"
+        subtitle={deleteTarget ? `Perfil «${deleteTarget.name}»` : undefined}
+        size="sm"
+      >
+        <p className="text-xs leading-relaxed text-slate-400">
+          Se borrarán <strong className="text-slate-200">sus sesiones, logros, entrenamientos propios y fantasmas</strong>. Las
+          rutas compartidas, los entrenamientos oficiales y los ajustes del dispositivo se conservan. Esta acción no se
+          puede deshacer.
+        </p>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button variant="ghost" onClick={() => setDeleteTarget(null)}>
+            Cancelar
+          </Button>
+          <Button
+            variant="danger"
+            disabled={deleting}
+            onClick={async () => {
+              if (!deleteTarget) return;
+              setDeleting(true);
+              try {
+                const deletingActive = deleteTarget.id === activeProfileId;
+                const ok = await deleteProfile(deleteTarget.id);
+                if (ok) {
+                  useAppStore.getState().toast(`Perfil «${deleteTarget.name}» eliminado`, 'info');
+                  setDeleteTarget(null);
+                  if (deletingActive) afterSwitch();
+                }
+              } catch (err) {
+                useAppStore.getState().toast(`No se pudo eliminar el perfil: ${(err as Error).message}`, 'error');
+              } finally {
+                setDeleting(false);
+              }
+            }}
+          >
+            <Trash2 size={13} /> {deleting ? 'Eliminando…' : 'Eliminar perfil'}
+          </Button>
+        </div>
+      </Modal>
 
       <ProfileCreator
         open={creatorOpen}

@@ -1,0 +1,20 @@
+{
+  "name": "KmsEnCasa",
+  "short_name": "KmsEnCasa",
+  "description": "Simulador y controlador de rodillos interactivos de ciclismo",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#070a0f",
+  "theme_color": "#070a0f",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

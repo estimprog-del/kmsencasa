@@ -193,6 +193,8 @@ export function sessionToFit(session: SessionRecord): Uint8Array {
   }
 
   /* lap ---------------------------------------------------------------- */
+  const laps = session.laps && session.laps.length > 1 ? session.laps : null;
+  const lapCount = laps ? laps.length : 1;
   writer.push(
     definition(MESG.lap, [
       field(253, 4, BASE.uint32, []),
@@ -209,22 +211,74 @@ export function sessionToFit(session: SessionRecord): Uint8Array {
       field(25, 2, BASE.uint16, []), // total_ascent
     ]),
   );
-  writer.push(
-    data([
-      field(253, 4, BASE.uint32, u32(endTs)),
-      field(0, 1, BASE.enum, [9]), // event = lap
-      field(1, 1, BASE.enum, [1]), // event_type = stop
-      field(2, 4, BASE.uint32, u32(startTs)),
-      field(7, 4, BASE.uint32, u32(session.duration * 1000)),
-      field(8, 4, BASE.uint32, u32(session.duration * 1000)),
-      field(9, 4, BASE.uint32, u32(session.distance * 100)),
-      field(15, 1, BASE.uint8, u8(session.avgHr)),
-      field(16, 1, BASE.uint8, u8(session.maxHr)),
-      field(20, 2, BASE.uint16, u16(session.avgPower)),
-      field(21, 2, BASE.uint16, u16(session.maxPower)),
-      field(25, 2, BASE.uint16, u16(session.elevationGain)),
-    ]),
-  );
+
+  const pushLap = (params: {
+    startT: number;
+    endT: number;
+    duration: number;
+    distance: number;
+    avgHr: number;
+    avgPower: number;
+    fallbackMaxHr: number;
+    fallbackMaxPower: number;
+    fallbackAscent: number;
+  }) => {
+    const isLast = params.endT >= session.duration - 0.5;
+    const lapSamples = samples.filter(s => s.t >= params.startT && (isLast ? s.t <= params.endT : s.t < params.endT));
+    const hrs = lapSamples.filter(s => s.hr > 0).map(s => s.hr);
+    const maxHr = hrs.length ? Math.max(...hrs) : params.fallbackMaxHr;
+    const maxPower = lapSamples.length ? Math.max(...lapSamples.map(s => s.power)) : params.fallbackMaxPower;
+    let ascent = 0;
+    for (let i = 1; i < lapSamples.length; i++) {
+      const delta = lapSamples[i].elevation - lapSamples[i - 1].elevation;
+      if (delta > 0) ascent += delta;
+    }
+    if (!lapSamples.length) ascent = params.fallbackAscent;
+    writer.push(
+      data([
+        field(253, 4, BASE.uint32, u32(startTs + Math.round(params.endT))),
+        field(0, 1, BASE.enum, [9]), // event = lap
+        field(1, 1, BASE.enum, [1]), // event_type = stop
+        field(2, 4, BASE.uint32, u32(startTs + Math.round(params.startT))),
+        field(7, 4, BASE.uint32, u32(params.duration * 1000)),
+        field(8, 4, BASE.uint32, u32(params.duration * 1000)),
+        field(9, 4, BASE.uint32, u32(params.distance * 100)),
+        field(15, 1, BASE.uint8, u8(params.avgHr)),
+        field(16, 1, BASE.uint8, u8(maxHr)),
+        field(20, 2, BASE.uint16, u16(params.avgPower)),
+        field(21, 2, BASE.uint16, u16(maxPower)),
+        field(25, 2, BASE.uint16, u16(ascent)),
+      ]),
+    );
+  };
+
+  if (laps) {
+    laps.forEach(lap => {
+      pushLap({
+        startT: lap.startT,
+        endT: lap.endT,
+        duration: lap.duration,
+        distance: lap.distance,
+        avgHr: lap.avgHr,
+        avgPower: lap.avgPower,
+        fallbackMaxHr: session.maxHr,
+        fallbackMaxPower: session.maxPower,
+        fallbackAscent: Math.round(session.elevationGain / Math.max(1, laps.length)),
+      });
+    });
+  } else {
+    pushLap({
+      startT: 0,
+      endT: session.duration,
+      duration: session.duration,
+      distance: session.distance,
+      avgHr: session.avgHr,
+      avgPower: session.avgPower,
+      fallbackMaxHr: session.maxHr,
+      fallbackMaxPower: session.maxPower,
+      fallbackAscent: session.elevationGain,
+    });
+  }
 
   /* session ------------------------------------------------------------ */
   writer.push(
@@ -271,7 +325,7 @@ export function sessionToFit(session: SessionRecord): Uint8Array {
       field(21, 2, BASE.uint16, u16(session.maxPower)),
       field(22, 2, BASE.uint16, u16(session.elevationGain)),
       field(25, 2, BASE.uint16, u16(0)),
-      field(26, 2, BASE.uint16, u16(1)),
+      field(26, 2, BASE.uint16, u16(lapCount)),
     ]),
   );
 

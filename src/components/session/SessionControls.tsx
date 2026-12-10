@@ -1,4 +1,4 @@
-import { Flag, Gauge, Minus, Mountain, Pause, Play, Plus, Target, Wind, ZoomIn } from 'lucide-react';
+import { Flag, Gauge, Minus, Monitor, Mountain, Pause, Play, Plus, Target, Wind, ZoomIn } from 'lucide-react';
 import { Badge, Button } from '@/components/ui';
 import { useSessionStore } from '@/store/useSessionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -23,6 +23,7 @@ export function SessionControls() {
   const lap = useSessionStore(s => s.lap);
   const applyButtonAction = useSessionStore(s => s.applyButtonAction);
   const fanOn = useSessionStore(s => s.fanOn);
+  const wakeLockActive = useSessionStore(s => s.wakeLockActive);
   const mode = useSessionStore(s => s.mode);
   const route = useSessionStore(s => s.route);
   const powermatch = useSettingsStore(s => s.settings.powerMatchEnabled);
@@ -194,7 +195,10 @@ export function SessionControls() {
 
       <div className="flex items-center justify-between border-t border-cockpit-700/50 pt-2 text-[10px] text-slate-500">
         <span className="flex items-center gap-1">
-          <Wind size={11} className={fanOn ? 'text-accent' : ''} /> Ventilador {fanEnabled ? (fanOn ? 'encendido' : 'en espera') : 'desactivado'}
+          <Wind size={11} className={fanOn ? 'text-accent' : ''} /> Ventilador {fanEnabled ? (fanOn ? 'on' : 'espera') : 'off'}
+          <span className="text-slate-700">·</span>
+          <Monitor size={11} className={wakeLockActive ? 'text-emerald-400' : 'text-slate-600'} />
+          {wakeLockActive ? 'Pantalla on' : 'Sin Wake Lock'}
         </span>
         <Badge tone={powermatch ? 'success' : 'neutral'}>{powermatch ? 'PowerMatch' : 'Sin PowerMatch'}</Badge>
       </div>

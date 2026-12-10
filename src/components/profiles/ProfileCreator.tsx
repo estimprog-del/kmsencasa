@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { UserPlus } from 'lucide-react';
 import { Button, Field, Modal, TextInput } from '@/components/ui';
+import { Spinner } from '@/components/ui/Spinner';
 import { useProfileStore } from '@/store/useProfileStore';
 import { useAppStore } from '@/store/useAppStore';
 import { PROFILE_COLORS } from '@/data/defaultProfile';
@@ -73,7 +74,7 @@ export function ProfileCreator({
             Cancelar
           </Button>
           <Button variant="primary" disabled={busy} onClick={() => void create()}>
-            <UserPlus size={14} /> {busy ? 'Creando…' : 'Crear ciclista'}
+            {busy ? <Spinner size={14} /> : <UserPlus size={14} />} {busy ? 'Creando…' : 'Crear ciclista'}
           </Button>
         </div>
       }

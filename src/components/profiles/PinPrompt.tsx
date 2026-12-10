@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Lock } from 'lucide-react';
 import { Button, TextInput } from '@/components/ui';
+import { Spinner } from '@/components/ui/Spinner';
 
 /** Entrada de PIN de 4 dígitos para perfiles protegidos. */
 export function PinPrompt({
@@ -17,8 +18,18 @@ export function PinPrompt({
   const [pin, setPin] = useState('');
   const [error, setError] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const lockTimer = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (lockTimer.current !== null) window.clearTimeout(lockTimer.current);
+    },
+    [],
+  );
 
   const submit = async () => {
+    if (locked) return;
     if (!/^\d{4}$/.test(pin)) {
       setError(true);
       return;
@@ -29,6 +40,9 @@ export function PinPrompt({
       if (!ok) {
         setError(true);
         setPin('');
+        // Pequeño freno tras un PIN incorrecto (protección casual).
+        setLocked(true);
+        lockTimer.current = window.setTimeout(() => setLocked(false), 3000);
       }
     } finally {
       setChecking(false);
@@ -58,8 +72,8 @@ export function PinPrompt({
           aria-label="PIN de 4 dígitos"
           className="w-28 text-center font-mono text-lg tracking-[0.4em]"
         />
-        <Button size="sm" variant="primary" disabled={busy || checking} onClick={() => void submit()}>
-          {checking ? 'Comprobando…' : 'Entrar'}
+        <Button size="sm" variant="primary" disabled={busy || checking || locked} onClick={() => void submit()}>
+          {checking ? <><Spinner size={13} /> Comprobando…</> : locked ? 'Espera 3 s…' : 'Entrar'}
         </Button>
         <Button size="sm" variant="ghost" onClick={onCancel}>
           Cancelar

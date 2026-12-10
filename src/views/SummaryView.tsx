@@ -270,6 +270,39 @@ export function SummaryView() {
         </Card>
       </div>
 
+      {summary.laps && summary.laps.length > 1 ? (
+        <Card>
+          <div className="mb-2 flex items-center justify-between">
+            <h3 className="text-sm font-medium text-slate-200">Vueltas</h3>
+            <span className="font-mono text-[10px] text-slate-500">{summary.laps.length} splits</span>
+          </div>
+          <div className="max-h-64 overflow-y-auto rounded-xl border border-cockpit-700/60">
+            <table className="w-full text-left text-[11px]">
+              <thead className="sticky top-0 bg-cockpit-850 text-[10px] uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th className="px-2.5 py-2">#</th>
+                  <th className="px-2.5 py-2">Tiempo</th>
+                  <th className="px-2.5 py-2">Distancia</th>
+                  <th className="px-2.5 py-2">Potencia</th>
+                  <th className="px-2.5 py-2">Pulso</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-cockpit-700/40 text-slate-400">
+                {summary.laps.map(lap => (
+                  <tr key={lap.index} className="hover:bg-cockpit-800/40">
+                    <td className="px-2.5 py-1.5 font-mono text-slate-600">{lap.index}</td>
+                    <td className="px-2.5 py-1.5 font-mono">{formatDuration(lap.duration)}</td>
+                    <td className="px-2.5 py-1.5">{formatDistance(lap.distance, units)}</td>
+                    <td className="px-2.5 py-1.5 font-mono text-slate-300">{lap.avgPower} W</td>
+                    <td className="px-2.5 py-1.5">{lap.avgHr ? `${lap.avgHr} bpm` : '--'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      ) : null}
+
       {best20 && suggestedFtp ? (
         <Card className="flex flex-col gap-3 border-accent/20 bg-accent/5 sm:flex-row sm:items-center">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent">

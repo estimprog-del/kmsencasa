@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { FileUp, Loader2, MapPin, Search, Trash2, UploadCloud } from 'lucide-react';
 import { Button, Card, EmptyState, Modal, SectionTitle, TextInput } from '@/components/ui';
 import { ElevationSparkline } from '@/components/charts/Sparklines';
+import { Spinner } from '@/components/ui/Spinner';
 import { RouteCard } from '@/components/routes/RouteCard';
 import { useLibraryStore } from '@/store/useLibraryStore';
 import { useAppStore } from '@/store/useAppStore';
@@ -33,6 +34,10 @@ interface BundledEntry {
   fileName: string;
   route: RouteData;
 }
+
+// Caché a nivel de módulo: evita volver a descargar y analizar 10 MB de GPX
+// cada vez que se sale y se vuelve a la vista de Rutas.
+let bundledCache: BundledEntry[] | null = null;
 
 export function RoutesView() {
   const routes = useLibraryStore(s => s.routes);
@@ -79,6 +84,9 @@ export function RoutesView() {
         const file = list[i];
         setImportStatus(`Importando ${i + 1}/${list.length} · ${file.name}`);
         try {
+          if (file.size > 25 * 1024 * 1024) {
+            throw new Error('el archivo supera 25 MB; divídelo o simplifica el track');
+          }
           const route = await importRouteFile(file);
           const name = uniqueRouteName(route.name, file.name, existing);
           existing.add(name);
@@ -100,7 +108,12 @@ export function RoutesView() {
 
   const openBundled = async () => {
     setBundledOpen(true);
-    if (bundledRoutes.length) return;
+    if (bundledCache) {
+      setBundledRoutes(bundledCache);
+      setBundledSelected(new Set(bundledCache.map(item => item.route.id)));
+      return;
+    }
+    if (bundledLoading) return;
     setBundledLoading(true);
     const loaded: BundledEntry[] = [];
     for (const fileName of BUNDLED_GPX_FILES) {
@@ -116,6 +129,7 @@ export function RoutesView() {
       }
     }
     setBundledRoutes(loaded);
+    bundledCache = loaded.length === BUNDLED_GPX_FILES.length ? loaded : null;
     setBundledSelected(new Set(loaded.map(item => item.route.id)));
     setBundledLoading(false);
     if (!loaded.length) toast('No se pudieron cargar las rutas incluidas.', 'error');
@@ -189,7 +203,11 @@ export function RoutesView() {
           dragging ? 'border-accent bg-accent/5' : 'border-cockpit-600 bg-cockpit-900/40 hover:border-accent/40',
         )}
       >
-        <UploadCloud size={26} className={importing ? 'animate-pulse text-accent' : 'text-slate-500'} />
+        {importing ? (
+          <Spinner size={26} className="text-accent" />
+        ) : (
+          <UploadCloud size={26} className="text-slate-500" />
+        )}
         <div className="text-sm text-slate-300">
           {importing ? importStatus || 'Procesando archivo…' : 'Arrastra aquí tu archivo de ruta o pulsa para elegirlo'}
         </div>

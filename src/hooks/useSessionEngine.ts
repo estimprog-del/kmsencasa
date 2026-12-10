@@ -20,8 +20,8 @@ import { gearGradeOffset, resistanceToGrade, shouldTriggerFan, speedForPower } f
 import { ghostDistanceAtTime, ghostTimeAtDistance } from '@/lib/ghost';
 import { cancelSpeech, countdownBeep, ensureAudio, speak } from '@/lib/audio';
 import { installWakeLockReacquire, releaseWakeLock, requestWakeLock } from '@/lib/wakeLock';
-import { blockTargetAt, blockTargetWatts, stepAtTime, workoutDuration } from '@/data/workouts';
-import type { ControlMode, SessionRecord, TelemetrySample } from '@/types';
+import { blockTargetAt, blockTargetWatts, stepAtTime } from '@/data/workouts';
+import type { ControlMode, SessionLap, SessionRecord, TelemetrySample, WorkoutBlockType } from '@/types';
 
 interface EngineRefs {
   lastTs: number;
@@ -40,7 +40,11 @@ interface EngineRefs {
   lastBeepSecond: number;
   announced30: boolean;
   fanAboveSince: number | null;
+  fanErrorShown: boolean;
   powerBuffer: Array<{ t: number; p: number }>;
+  freeEffort: boolean;
+  savedControlMode: ControlMode | null;
+  gapWarned: boolean;
 }
 
 function freshRefs(): EngineRefs {
@@ -61,7 +65,11 @@ function freshRefs(): EngineRefs {
     lastBeepSecond: -1,
     announced30: false,
     fanAboveSince: null,
+    fanErrorShown: false,
     powerBuffer: [],
+    freeEffort: false,
+    savedControlMode: null,
+    gapWarned: false,
   };
 }
 
@@ -74,13 +82,29 @@ const BLOCK_NAMES: Record<string, string> = {
   steady: 'Ritmo constante',
 };
 
-function announceBlock(blockLabel: string, target: number, duration: number, cadence: number | undefined, lang: 'es' | 'en', voice: boolean): void {
+function announceBlock(
+  blockLabel: string,
+  target: number,
+  duration: number,
+  cadence: number | undefined,
+  lang: 'es' | 'en',
+  voice: boolean,
+  type: WorkoutBlockType,
+): void {
+  if (!voice) return;
+  // En 30/30 y similares, no narramos cada recuperación corta.
+  if (type === 'recovery' && duration <= 30) return;
   const minutes = Math.round(duration / 60);
-  const timeText = minutes >= 1 ? `${minutes} minutos` : `${duration} segundos`;
-  const text =
-    lang === 'es'
-      ? `${blockLabel}. Objetivo ${target} vatios${cadence ? `, cadencia ${cadence}` : ''}. ${timeText}.`
-      : `${blockLabel}. Target ${target} watts${cadence ? `, cadence ${cadence}` : ''}. ${timeText}.`;
+  let text: string;
+  if (duration <= 45) {
+    text = lang === 'es' ? `${blockLabel}. ${target} vatios.` : `${blockLabel}. ${target} watts.`;
+  } else {
+    const timeText = minutes >= 1 ? `${minutes} minutos` : `${duration} segundos`;
+    text =
+      lang === 'es'
+        ? `${blockLabel}. Objetivo ${target} vatios${cadence ? `, cadencia ${cadence}` : ''}. ${timeText}.`
+        : `${blockLabel}. Target ${target} watts${cadence ? `, cadence ${cadence}` : ''}. ${timeText}.`;
+  }
   speak(text, lang, voice);
 }
 
@@ -124,6 +148,31 @@ export function finalizeSession(completed: boolean): SessionRecord | null {
     if (delta > 0) elevationGain += delta;
   }
 
+  // Vueltas: se guardan si el usuario (o el auto-lap) marcó al menos una.
+  const lapBoundaries = [0, ...state.lapStarts.filter(t => t > 0 && t < duration).sort((a, b) => a - b), duration];
+  const laps: SessionLap[] = [];
+  if (lapBoundaries.length > 2) {
+    for (let i = 1; i < lapBoundaries.length; i++) {
+      const startT = lapBoundaries[i - 1];
+      const endT = lapBoundaries[i];
+      const lapSamples = samples.filter(s => s.t > startT && s.t <= endT);
+      if (!lapSamples.length) continue;
+      const lapPowers = lapSamples.map(s => s.power);
+      const lapHrs = lapSamples.filter(s => s.hr > 0).map(s => s.hr);
+      const first = lapSamples[0];
+      const last = lapSamples[lapSamples.length - 1];
+      laps.push({
+        index: laps.length + 1,
+        startT,
+        endT,
+        duration: endT - startT,
+        distance: Math.max(0, Math.round(last.distance - first.distance)),
+        avgPower: Math.round(average(lapPowers)),
+        avgHr: lapHrs.length ? Math.round(average(lapHrs)) : 0,
+      });
+    }
+  }
+
   const summary: SessionRecord = {
     id: uuid(),
     date: state.startedAt,
@@ -144,6 +193,7 @@ export function finalizeSession(completed: boolean): SessionRecord | null {
     calories: caloriesFromPower(avgPower, duration),
     tss: trainingStressScore(np, profile.ftp, duration),
     ftp: profile.ftp,
+    ...(laps.length > 1 ? { laps } : {}),
     samples,
     ghost: samples.map(s => ({ t: s.t, distance: s.distance })),
     completed,
@@ -187,36 +237,35 @@ export function useSessionEngine(): void {
     }
   }, [active]);
 
-  // Wake Lock durante la sesión.
+  // Wake Lock durante la sesión (con indicador en el HUD).
   useEffect(() => {
+    let cancelled = false;
     const settings = useSettingsStore.getState().settings;
-    if (settings.keepScreenOn) void requestWakeLock();
+    const updateWakeLock = async () => {
+      const ok = settings.keepScreenOn ? await requestWakeLock() : false;
+      if (!cancelled) useSessionStore.getState().patchLive({ wakeLockActive: ok });
+    };
+    void updateWakeLock();
     const uninstall = installWakeLockReacquire();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') void updateWakeLock();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
+      cancelled = true;
       uninstall();
+      document.removeEventListener('visibilitychange', onVisibility);
       void releaseWakeLock();
+      useSessionStore.getState().patchLive({ wakeLockActive: false });
     };
   }, []);
 
   // Avisa al finalizar una ruta/entrenamiento de forma automática.
   useEffect(() => {
-    const id = window.setInterval(() => {
-      const state = useSessionStore.getState();
-      if (!state.active || state.paused) return;
-      if (state.route && state.distance >= state.route.distance - 1) {
-        finalizeSession(true);
-      } else if (state.workout && state.elapsed + state.workoutAdvance >= workoutDuration(state.workout)) {
-        finalizeSession(true);
-      }
-    }, 500);
-    return () => window.clearInterval(id);
-  }, []);
-
-  useEffect(() => {
     const tick = () => {
       const r = refs.current;
       const now = performance.now();
-      const dt = clamp((now - r.lastTs) / 1000, 0, 1);
+      const rawDt = (now - r.lastTs) / 1000;
       r.lastTs = now;
 
       const state = useSessionStore.getState();
@@ -235,11 +284,33 @@ export function useSessionEngine(): void {
         return;
       }
 
+      // Un hueco grande significa que el navegador/sistema estuvo suspendido:
+      // no inventamos distancia ni tiempo para ese periodo.
+      if (rawDt > 2) {
+        if (!r.gapWarned) {
+          r.gapWarned = true;
+          useAppStore
+            .getState()
+            .toast('Se detectó una pausa del navegador; ese tiempo no se ha contado en la sesión.', 'info');
+        }
+        return;
+      }
+      const dt = clamp(rawDt, 0, 1);
+
       const elapsed = state.elapsed + dt;
 
       /* ---------------- Potencia / cadencia / pulso ---------------- */
       const trainerMetrics = sensors.trainerMetrics;
       const externalPower = sensors.externalPower;
+      const samePowerDevice =
+        trainerConnected &&
+        externalPower !== null &&
+        !!sensors.statuses.trainer.name &&
+        !!sensors.statuses.power.name &&
+        sensors.statuses.trainer.name.toLowerCase() === sensors.statuses.power.name.toLowerCase();
+      // PowerMatch necesita una fuente independiente; el CPS del propio rodillo
+      // crearía un bucle de realimentación.
+      const externalForMatch = samePowerDevice ? null : externalPower;
       const cadence = sensors.externalCadence ?? trainerMetrics.cadence;
       const heartRate = sensors.heartRate;
       const hasPowerSource = externalPower !== null || trainerConnected;
@@ -294,6 +365,7 @@ export function useSessionEngine(): void {
       const workoutTime = elapsed + state.workoutAdvance;
       const stepInfo = state.workout ? stepAtTime(state.workout, workoutTime) : null;
       let stepPatch: Partial<typeof state> = {};
+      let freeJustStarted = false;
       if (state.workout) {
         if (!stepInfo) {
           finalizeSession(true);
@@ -306,21 +378,45 @@ export function useSessionEngine(): void {
           r.announced30 = false;
           const target = blockTargetWatts(stepInfo.step.block, profile.ftp);
           const label = stepInfo.step.block.label ?? BLOCK_NAMES[stepInfo.step.block.type] ?? 'Bloque';
+          const freeNow = !!stepInfo.step.block.freeEffort;
+          if (r.freeEffort && !freeNow && r.savedControlMode) {
+            stepPatch.controlMode = r.savedControlMode;
+            r.savedControlMode = null;
+          }
+          if (!r.freeEffort && freeNow) {
+            r.savedControlMode = state.controlMode;
+            stepPatch.controlMode = 'sim';
+            stepPatch.manualGrade = 0;
+            freeJustStarted = true;
+          }
+          r.freeEffort = freeNow;
           stepPatch = {
+            ...stepPatch,
             currentStepIndex: stepInfo.step.blockIndex,
             stepTarget: target,
             stepLabel: label,
             stepCadence: stepInfo.step.block.cadence ?? null,
             targetPower: Math.max(0, target),
           };
-          announceBlock(
-            label,
-            target,
-            stepInfo.step.block.duration,
-            stepInfo.step.block.cadence,
-            settings.voiceLanguage,
-            settings.voiceEnabled,
-          );
+          if (freeNow) {
+            speak(
+              settings.voiceLanguage === 'es'
+                ? 'Esfuerzo libre. ERG desactivado. Da todo lo que puedas.'
+                : 'Free effort. ERG off. Go as hard as you can.',
+              settings.voiceLanguage,
+              settings.voiceEnabled,
+            );
+          } else {
+            announceBlock(
+              label,
+              target,
+              stepInfo.step.block.duration,
+              stepInfo.step.block.cadence,
+              settings.voiceLanguage,
+              settings.voiceEnabled,
+              stepInfo.step.block.type,
+            );
+          }
         }
         const remaining = Math.max(0, stepInfo.step.endSec - workoutTime);
         const second = Math.ceil(remaining);
@@ -328,7 +424,7 @@ export function useSessionEngine(): void {
           r.lastBeepSecond = second;
           if (settings.soundEnabled) countdownBeep(second);
         }
-        if (remaining <= 30 && !r.announced30) {
+        if (remaining <= 30 && remaining > 5 && !r.announced30 && stepInfo.step.block.duration > 60) {
           r.announced30 = true;
           speak(settings.voiceLanguage === 'es' ? 'Quedan 30 segundos.' : 'Thirty seconds left.', settings.voiceLanguage, settings.voiceEnabled);
         }
@@ -349,18 +445,30 @@ export function useSessionEngine(): void {
       }
 
       /* ---------------- Control del rodillo ---------------- */
-      if (trainerConnected) {
+      if (trainerConnected && freeJustStarted) {
+        // Al entrar en un bloque de esfuerzo libre salimos de ERG de inmediato.
+        void bleManager.sendTrainer({
+          mode: 'sim',
+          grade: 0,
+          windSpeed: 0,
+          rollingResistance: 0.005,
+          windResistance: 0.32,
+        });
+        r.lastControlMode = 'sim';
+        r.lastSimGrade = 0;
+        r.lastSimAt = now;
+      } else if (trainerConnected) {
         const modeChanged = r.lastControlMode !== state.controlMode;
         const gearChanged = r.lastGearIndex !== state.gearIndex;
         if (state.controlMode === 'erg') {
-          const adjusted = powerMatch.updateErg(state.targetPower, trainerMetrics.power, externalPower, now);
+          const adjusted = powerMatch.updateErg(state.targetPower, trainerMetrics.power, externalForMatch, now);
           if (modeChanged || Math.abs(adjusted - r.lastErgValue) >= 3 || now - r.lastErgAt > 2500) {
             r.lastErgAt = now;
             r.lastErgValue = adjusted;
             void bleManager.sendTrainer({ mode: 'erg', targetPower: adjusted });
           }
         } else if (state.controlMode === 'sim') {
-          const sentGrade = powerMatch.updateSimulation(effectiveGrade, trainerMetrics.power, externalPower, now);
+          const sentGrade = powerMatch.updateSimulation(effectiveGrade, trainerMetrics.power, externalForMatch, now);
           if (modeChanged || gearChanged || Math.abs(sentGrade - r.lastSimGrade) >= 0.3 || now - r.lastSimAt > 3000) {
             r.lastSimAt = now;
             r.lastSimGrade = sentGrade;
@@ -416,6 +524,20 @@ export function useSessionEngine(): void {
 
       /* ---------------- Ventilador ---------------- */
       const fan = settings.fan;
+      const controlFan = (on: boolean) => {
+        void sendFanState(on, fan, { hr: heartRate, power }).then(result => {
+          const failed =
+            (!result.webhookAttempted && !result.bleAttempted) ||
+            (result.webhookAttempted && !result.webhookOk) ||
+            (result.bleAttempted && !result.bleOk);
+          if (failed && !r.fanErrorShown) {
+            r.fanErrorShown = true;
+            useAppStore
+              .getState()
+              .toast('No se pudo controlar el ventilador. Revisa el webhook o el dispositivo BLE.', 'warning');
+          }
+        });
+      };
       if (fan.enabled) {
         const above = shouldTriggerFan({
           hr: heartRate,
@@ -427,13 +549,13 @@ export function useSessionEngine(): void {
           r.fanAboveSince = null;
           if (!state.fanOn) {
             useSessionStore.getState().setFanOn(true);
-            void sendFanState(true, fan, { hr: heartRate, power });
+            controlFan(true);
           }
         } else {
           if (r.fanAboveSince === null) r.fanAboveSince = now;
           if (state.fanOn && now - r.fanAboveSince > fan.offDelaySec * 1000) {
             useSessionStore.getState().setFanOn(false);
-            void sendFanState(false, fan, { hr: heartRate, power });
+            controlFan(false);
           }
         }
       }
@@ -456,9 +578,8 @@ export function useSessionEngine(): void {
       }
 
       /* ---------------- Auto-lap ---------------- */
-      let lap = state.lap;
-      if (settings.autoLapEverySec > 0 && elapsed >= lap * settings.autoLapEverySec) {
-        lap = Math.floor(elapsed / settings.autoLapEverySec) + 1;
+      if (settings.autoLapEverySec > 0 && elapsed >= state.lap * settings.autoLapEverySec) {
+        useSessionStore.getState().markLap();
       }
 
       useSessionStore.getState().patchLive({
@@ -477,7 +598,6 @@ export function useSessionEngine(): void {
         ghostTime,
         ghostDistance,
         ghostDelta,
-        lap,
         ...stepPatch,
       });
 

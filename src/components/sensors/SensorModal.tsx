@@ -13,6 +13,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { Badge, Button, Modal, Toggle } from '@/components/ui';
+import { Spinner } from '@/components/ui/Spinner';
 import { HelpTip } from '@/components/ui/HelpTip';
 import { SensorStatusPills } from './SensorStatusPills';
 import { bleManager } from '@/services/ble/manager';
@@ -74,7 +75,7 @@ function SensorRow({
               }
             }}
           >
-            <Bluetooth size={13} /> {busy ? 'Buscando…' : connectLabel}
+            {busy ? <Spinner size={13} /> : <Bluetooth size={13} />} {busy ? 'Buscando…' : connectLabel}
           </Button>
         )}
       </div>
@@ -96,7 +97,13 @@ export function SensorModal({ open, onClose }: { open: boolean; onClose: () => v
   const trainerConnected = statuses.trainer.connected;
   const powerConnected = statuses.power.connected;
   const anyConnected = Object.values(statuses).some(s => s.connected);
-  const powerMatchReady = trainerConnected && powerConnected;
+  const samePowerDevice =
+    trainerConnected &&
+    powerConnected &&
+    !!statuses.trainer.name &&
+    !!statuses.power.name &&
+    statuses.trainer.name.toLowerCase() === statuses.power.name.toLowerCase();
+  const powerMatchReady = trainerConnected && powerConnected && !samePowerDevice;
 
   const pair = async (kind: SensorKind) => {
     if (pairing || statuses[kind].connected) return;
@@ -276,7 +283,9 @@ export function SensorModal({ open, onClose }: { open: boolean; onClose: () => v
             description={
               powerMatchReady
                 ? 'Ajusta dinámicamente la resistencia del rodillo para igualar la lectura del potenciómetro externo.'
-                : 'Conecta el rodillo y un potenciómetro externo para activarlo.'
+                : samePowerDevice
+                  ? 'El potenciómetro conectado parece ser el mismo rodillo. Conecta un potenciómetro independiente (bielas, pedales…) para usar PowerMatch.'
+                  : 'Conecta el rodillo y un potenciómetro externo para activarlo.'
             }
           />
         </div>

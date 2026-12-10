@@ -95,6 +95,8 @@ export interface WorkoutBlock {
   targetValue: number; // % FTP (0-200) o vatios absolutos
   /** Objetivo final para rampas (mismo modo que targetValue). */
   targetEndValue?: number;
+  /** Esfuerzo libre (test FTP): no se envía ERG; el ciclista dosifica. */
+  freeEffort?: boolean;
   cadence?: number; // rpm objetivo, opcional
 }
 
@@ -229,6 +231,8 @@ export interface SessionRecord {
   tss?: number;
   /** FTP del perfil en el momento de la sesión (para zonas y TSS coherentes). */
   ftp?: number;
+  /** Vueltas manuales o automáticas (sólo si hay más de una). */
+  laps?: SessionLap[];
   samples: TelemetrySample[];
   /** Track temporal para el fantasma (tiempo -> distancia). */
   ghost?: GhostSample[];
@@ -238,6 +242,17 @@ export interface SessionRecord {
 export interface GhostSample {
   t: number;
   distance: number;
+}
+
+/** Vuelta/split de una sesión. */
+export interface SessionLap {
+  index: number;
+  startT: number;
+  endT: number;
+  duration: number;
+  distance: number;
+  avgPower: number;
+  avgHr: number;
 }
 
 export interface GhostTrack {

@@ -1,6 +1,9 @@
 import type { Workout, WorkoutBlock, WorkoutBlockType, WorkoutTargetMode } from '@/types';
 import { clamp, uuid } from '@/lib/utils';
 
+/** Súbela cuando cambien los entrenamientos oficiales para refrescarlos en clientes existentes. */
+export const BUILTIN_WORKOUT_VERSION = 2;
+
 function block(
   type: WorkoutBlockType,
   durationMin: number,
@@ -38,7 +41,7 @@ export function createBuiltInWorkouts(): Workout[] {
         block('recovery', 1, 'ftp', 50, 85, 'Recuperación'),
         block('interval', 1, 'ftp', 100, 100, 'Aceleración 3'),
         block('recovery', 3, 'ftp', 55, 85, 'Recuperación'),
-        block('interval', 20, 'ftp', 105, 90, '¡Test de 20 minutos!'),
+        { ...block('interval', 20, 'ftp', 105, 90, '¡Test de 20 minutos!'), freeEffort: true },
         block('cooldown', 6, 'ftp', 45, 80, 'Enfriamiento'),
       ],
     },

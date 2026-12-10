@@ -9,23 +9,7 @@ import type {
 import { useProfileStore } from '@/store/useProfileStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { useLibraryStore } from '@/store/useLibraryStore';
-import {
-  clearLibrary,
-  clearProfiles,
-  getAllAchievements,
-  getAllGhosts,
-  getAllProfiles,
-  getAllRoutes,
-  getAllSessions,
-  getAllWorkouts,
-  getDb,
-  putAchievements,
-  putGhost,
-  putProfileRecord,
-  putRoute,
-  putSession,
-  putWorkout,
-} from '@/services/storage/db';
+import { getDb, getAllAchievements, getAllGhosts, getAllProfiles, getAllRoutes, getAllSessions, getAllWorkouts } from '@/services/storage/db';
 import { ACTIVE_PROFILE_KEY, DEFAULT_PROFILE, PROFILE_COLORS } from '@/data/defaultProfile';
 
 export type BackupScope = 'profile' | 'device';
@@ -95,23 +79,54 @@ function normalizeWorkout(workout: Workout, profileId: string): Workout {
   return { ...workout, profileId };
 }
 
-/** Restaura un backup completo del dispositivo o sólo del perfil incluido. */
+function ownedSession(session: SessionRecord, profileId: string): SessionRecord {
+  return { ...session, profileId };
+}
+
+function ownedWorkout(workout: Workout, profileId: string): Workout {
+  return workout.builtin ? workout : { ...workout, profileId };
+}
+
+function ownedAchievement(achievement: AchievementState, profileId: string): AchievementState {
+  const base =
+    achievement.achievementId ??
+    (achievement.id.includes(':') ? achievement.id.split(':').slice(1).join(':') : achievement.id);
+  return { ...achievement, id: `${profileId}:${base}`, achievementId: base, profileId };
+}
+
+function ownedGhost(ghost: GhostTrack, profileId: string): GhostTrack {
+  const real =
+    ghost.realRouteId ?? (ghost.routeId.includes(':') ? ghost.routeId.split(':').slice(1).join(':') : ghost.routeId);
+  return { ...ghost, routeId: `${profileId}:${real}`, realRouteId: real, profileId };
+}
+
+/** Restaura un backup completo del dispositivo o sólo del perfil incluido (atómico por transacción). */
 export async function applyBackupPayload(payload: BackupPayload): Promise<{ scope: BackupScope; profiles: number }> {
   const scope: BackupScope = payload.scope ?? 'device';
   const profiles: LocalProfile[] = payload.profiles?.length ? payload.profiles : [legacyProfile(payload)];
   const activeId = profiles.some(p => p.id === payload.activeProfileId)
     ? (payload.activeProfileId as string)
     : profiles[0].id;
+  const db = await getDb();
 
   if (scope === 'device') {
-    await clearLibrary();
-    await clearProfiles();
-    for (const profile of profiles) await putProfileRecord(profile);
-    for (const route of payload.routes ?? []) await putRoute(route);
-    for (const workout of payload.workouts ?? []) await putWorkout(normalizeWorkout(workout, activeId));
-    for (const session of payload.sessions ?? []) await putSession(normalizeSession(session, activeId));
-    await putAchievements((payload.achievements ?? []).map(a => normalizeAchievement(a, activeId)));
-    for (const ghost of payload.ghosts ?? []) await putGhost(normalizeGhost(ghost, activeId));
+    const tx = db.transaction(['kv', 'profiles', 'routes', 'workouts', 'sessions', 'achievements', 'ghosts'], 'readwrite');
+    await tx.objectStore('profiles').clear();
+    await tx.objectStore('routes').clear();
+    await tx.objectStore('workouts').clear();
+    await tx.objectStore('sessions').clear();
+    await tx.objectStore('achievements').clear();
+    await tx.objectStore('ghosts').clear();
+    for (const profile of profiles) await tx.objectStore('profiles').put(profile);
+    for (const route of payload.routes ?? []) await tx.objectStore('routes').put(route);
+    for (const workout of payload.workouts ?? []) await tx.objectStore('workouts').put(normalizeWorkout(workout, activeId));
+    for (const session of payload.sessions ?? []) await tx.objectStore('sessions').put(normalizeSession(session, activeId));
+    for (const achievement of payload.achievements ?? []) {
+      await tx.objectStore('achievements').put(normalizeAchievement(achievement, activeId));
+    }
+    for (const ghost of payload.ghosts ?? []) await tx.objectStore('ghosts').put(normalizeGhost(ghost, activeId));
+    if (payload.settings) await tx.objectStore('kv').put(payload.settings, 'settings');
+    await tx.done;
     if (payload.settings) useSettingsStore.getState().update(payload.settings);
     localStorage.setItem(ACTIVE_PROFILE_KEY, activeId);
     await useProfileStore.getState().reloadFromDb();
@@ -121,35 +136,38 @@ export async function applyBackupPayload(payload: BackupPayload): Promise<{ scop
 
   // Restauración de un único perfil: conserva los demás perfiles del dispositivo.
   const restored = profiles[0];
-  await putProfileRecord(restored);
-  for (const route of payload.routes ?? []) await putRoute(route);
+  const tx = db.transaction(['profiles', 'routes', 'workouts', 'sessions', 'achievements', 'ghosts'], 'readwrite');
+  await tx.objectStore('profiles').put(restored);
+  for (const route of payload.routes ?? []) await tx.objectStore('routes').put(route);
 
-  const db = await getDb();
-  const existingWorkouts = await db.getAll('workouts');
+  const existingWorkouts = await tx.objectStore('workouts').getAll();
   for (const workout of existingWorkouts) {
-    if (!workout.builtin && workout.profileId === restored.id) await db.delete('workouts', workout.id);
+    if (!workout.builtin && workout.profileId === restored.id) await tx.objectStore('workouts').delete(workout.id);
   }
   for (const workout of payload.workouts ?? []) {
-    await putWorkout(workout.builtin ? workout : normalizeWorkout(workout, restored.id));
+    await tx.objectStore('workouts').put(ownedWorkout(workout, restored.id));
   }
 
-  const existingSessions = await db.getAll('sessions');
+  const existingSessions = await tx.objectStore('sessions').getAll();
   for (const session of existingSessions) {
-    if (session.profileId === restored.id) await db.delete('sessions', session.id);
+    if (session.profileId === restored.id) await tx.objectStore('sessions').delete(session.id);
   }
-  for (const session of payload.sessions ?? []) await putSession(normalizeSession(session, restored.id));
+  for (const session of payload.sessions ?? []) await tx.objectStore('sessions').put(ownedSession(session, restored.id));
 
-  const existingAchievements = await db.getAll('achievements');
+  const existingAchievements = await tx.objectStore('achievements').getAll();
   for (const achievement of existingAchievements) {
-    if (achievement.profileId === restored.id) await db.delete('achievements', achievement.id);
+    if (achievement.profileId === restored.id) await tx.objectStore('achievements').delete(achievement.id);
   }
-  await putAchievements((payload.achievements ?? []).map(a => normalizeAchievement(a, restored.id)));
+  for (const achievement of payload.achievements ?? []) {
+    await tx.objectStore('achievements').put(ownedAchievement(achievement, restored.id));
+  }
 
-  const existingGhosts = await db.getAll('ghosts');
+  const existingGhosts = await tx.objectStore('ghosts').getAll();
   for (const ghost of existingGhosts) {
-    if (ghost.profileId === restored.id) await db.delete('ghosts', ghost.routeId);
+    if (ghost.profileId === restored.id) await tx.objectStore('ghosts').delete(ghost.routeId);
   }
-  for (const ghost of payload.ghosts ?? []) await putGhost(normalizeGhost(ghost, restored.id));
+  for (const ghost of payload.ghosts ?? []) await tx.objectStore('ghosts').put(ownedGhost(ghost, restored.id));
+  await tx.done;
 
   localStorage.setItem(ACTIVE_PROFILE_KEY, restored.id);
   await useProfileStore.getState().reloadFromDb();

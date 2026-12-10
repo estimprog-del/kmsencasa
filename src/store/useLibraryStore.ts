@@ -7,7 +7,7 @@ import type {
   Workout,
 } from '@/types';
 import { createSampleRoutes } from '@/data/routes';
-import { createBuiltInWorkouts } from '@/data/workouts';
+import { BUILTIN_WORKOUT_VERSION, createBuiltInWorkouts } from '@/data/workouts';
 import { evaluateAchievements } from '@/data/achievements';
 import { ACTIVE_PROFILE_KEY } from '@/data/defaultProfile';
 import { useProfileStore } from './useProfileStore';
@@ -22,6 +22,8 @@ import {
   getAllRoutes,
   getAllSessions,
   getAllWorkouts,
+  kvGet,
+  kvSet,
   putAchievements,
   putGhost,
   putRoute,
@@ -146,9 +148,12 @@ export const useLibraryStore = create<LibraryState>()((set, get) => ({
       await Promise.all(routes.map(r => putRoute(r)));
     }
     let workouts = await getAllWorkouts();
-    if (!workouts.some(w => w.builtin)) {
+    const builtinVersion = (await kvGet<number>('builtinWorkoutVersion')) ?? 0;
+    if (!workouts.some(w => w.builtin) || builtinVersion !== BUILTIN_WORKOUT_VERSION) {
       const builtins = createBuiltInWorkouts();
       await Promise.all(builtins.map(w => putWorkout(w)));
+      await kvSet('builtinWorkoutVersion', BUILTIN_WORKOUT_VERSION);
+      workouts = await getAllWorkouts();
     }
     const profileId = activeProfileId();
     const data = await loadScopedData(profileId);
