@@ -5,7 +5,14 @@ Simulador y controlador de rodillos interactivos de ciclismo, 100 % en el navega
 - **App:** KmsEnCasa
 - **Autor:** estimprog
 - **Contacto:** estimprog@gmail.com
-- **Web:** https://github.io
+- **Web:** https://estimprog-del.github.io
+- **Repositorio:** https://github.com/estimprog-del/kmsencasa
+
+## Capturas
+
+| Inicio | Sesión · HUD | Sesión · Mapa |
+| --- | --- | --- |
+| ![Panel de inicio](docs/screenshots/dashboard.png) | ![HUD de sesión](docs/screenshots/session-hud.png) | ![Mapa de ruta](docs/screenshots/session-map.png) |
 
 ## Características
 
@@ -13,10 +20,11 @@ Simulador y controlador de rodillos interactivos de ciclismo, 100 % en el navega
 - **Rutas GPX / FIT / TCX** con importación por arrastre, mapa Leaflet, perfil de altitud en Canvas, vista previa de los próximos 1.000 m y **fantasma personal** con mejores tiempos.
 - **Entrenamientos estructurados**: constructor por bloques, 6 entrenamientos oficiales, control ERG, cuenta atrás sonora y avisos de voz en español/inglés.
 - **Marchas virtuales** configurables (1×24 estilo Zwift Cog por defecto) con desarrollos plato/piñón y rueda.
-- **HUD completo**: potencia, media, NP, cadencia, pulso con zona, velocidad, distancia, tiempo, marcha, pendiente y W/kg. Sin anuncios.
+- **HUD completo**: potencia (con suavizado configurable: instantánea, 3 s o 10 s), media, NP, cadencia, pulso con zona, velocidad, distancia, tiempo, marcha, pendiente y W/kg. **Sin anuncios durante el entrenamiento.**
+- **Vídeo sincronizado (estilo Rouvy / Kinomap)**: reproduce un vídeo local o de YouTube en ventana acoplada o flotante y ajusta su velocidad de reproducción a tu velocidad virtual.
 - **Gamificación local**: logros, historial, resumen post-sesión y exportación **TCX/FIT** para Strava/Garmin.
 - **Backups cifrados** AES-256-GCM + PBKDF2 (Web Crypto), locales (`.kmscasa`) o en **Google Drive** (opcional, scope `drive.file`).
-- **Privacidad**: RGPD/LSSI-CE, consentimiento de cookies, AdSense sólo con consentimiento y fuera de las sesiones, contador anónimo de visitas.
+- **Privacidad**: RGPD/LSSI-CE, consentimiento de cookies y AdSense **sólo con consentimiento y nunca dentro de una sesión** (se muestra únicamente en el inicio y el resumen), contador anónimo de visitas.
 - **Diseño adaptativo**: de 320 px a televisores 4K, con escala de interfaz configurable y HUD de alto contraste.
 - **Compatibilidad transparente**: detecta navegador, sistema y APIs disponibles, muestra un informe con porcentaje de compatibilidad y recomendaciones.
 - **Ayuda integrada**: pantalla de ayuda completa y botones `?` contextuales en las secciones principales.

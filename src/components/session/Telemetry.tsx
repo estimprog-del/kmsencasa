@@ -33,7 +33,8 @@ function LivePowerSparkline({ samples, ftp }: { samples: Array<{ power: number }
 
 /** Panel principal del HUD: potencia, pulso, cadencia, velocidad, distancia... */
 export function SessionHud() {
-  const power = useSessionStore(s => s.power);
+  const rawPower = useSessionStore(s => s.power);
+  const smoothedPower = useSessionStore(s => s.smoothedPower);
   const avgPower = useSessionStore(s => s.avgPower);
   const np = useSessionStore(s => s.normalizedPower);
   const maxPower = useSessionStore(s => s.maxPower);
@@ -48,11 +49,15 @@ export function SessionHud() {
   const samples = useSessionStore(s => s.samples);
   const simulatedPower = useSessionStore(s => s.simulatedPower);
   const profile = useProfileStore(s => s.profile);
-  const units = useSettingsStore(s => s.settings.units);
+  const settings = useSettingsStore(s => s.settings);
+  const updateSettings = useSettingsStore(s => s.update);
+  const units = settings.units;
   const trainerConnected = useSensorStore(s => s.statuses.trainer.connected);
   const externalPower = useSensorStore(s => s.externalPower);
   const powerSource = externalPower !== null ? 'potenciómetro externo' : trainerConnected ? 'rodillo FTMS' : 'simulada';
 
+  const smoothing = settings.powerSmoothingSec ?? 3;
+  const power = smoothing > 0 ? smoothedPower : rawPower;
   const powerZone = zoneForPower(profile.ftp, power);
   const hrZone = hr > 0 ? zoneForHr(profile.maxHr, profile.restHr, hr) : null;
   const wkg = profile.weightKg > 0 ? power / profile.weightKg : 0;
@@ -64,10 +69,10 @@ export function SessionHud() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <div className="label flex items-center gap-1.5">
-              <Zap size={12} /> Potencia instantánea
+              <Zap size={12} /> Potencia
               <HelpTip
                 align="left"
-                text="Potencia actual del rodillo o del potenciómetro externo. Media = promedio de la sesión; NP = potencia normalizada (coste fisiológico); Máx = pico."
+                text="Potencia actual del rodillo o del potenciómetro externo. Puedes suavizarla a 3 o 10 segundos para leer mejor los intervalos; la física, NP y las muestras guardadas usan el valor instantáneo."
                 title="Potencia, NP y media"
               />
             </div>
@@ -83,6 +88,23 @@ export function SessionHud() {
                 Z{powerZone.zone} · {powerZone.name}
               </span>
               {simulatedPower ? <span className="text-[10px] text-amber-300/80">Potencia simulada (sin sensores)</span> : null}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-1 text-[9px] text-slate-600">
+              <span className="uppercase tracking-wider">Suavizado</span>
+              {[0, 3, 10].map(sec => (
+                <button
+                  key={sec}
+                  onClick={() => updateSettings({ powerSmoothingSec: sec })}
+                  aria-pressed={smoothing === sec}
+                  className={`rounded-md border px-1.5 py-0.5 transition-colors ${
+                    smoothing === sec
+                      ? 'border-accent/50 bg-accent/10 text-accent-soft'
+                      : 'border-cockpit-700 bg-cockpit-850 text-slate-500 hover:text-slate-300'
+                  }`}
+                >
+                  {sec === 0 ? 'Instantánea' : `${sec} s`}
+                </button>
+              ))}
             </div>
           </div>
           <div className="text-right">

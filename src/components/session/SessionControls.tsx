@@ -45,6 +45,7 @@ export function SessionControls() {
             <button
               key={m.id}
               onClick={() => setControlMode(m.id)}
+              aria-pressed={controlMode === m.id}
               className={cn(
                 'flex flex-col items-center gap-1 rounded-xl border px-1 py-2 text-[10px] font-medium transition-colors',
                 controlMode === m.id

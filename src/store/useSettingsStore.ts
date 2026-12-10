@@ -30,6 +30,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   powerMatchEnabled: false,
   autoLapEverySec: 0,
   theme: 'dark',
+  powerSmoothingSec: 3,
   uiScale: 1,
 };
 

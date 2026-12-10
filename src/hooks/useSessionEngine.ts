@@ -40,6 +40,7 @@ interface EngineRefs {
   lastBeepSecond: number;
   announced30: boolean;
   fanAboveSince: number | null;
+  powerBuffer: Array<{ t: number; p: number }>;
   finalized: boolean;
 }
 
@@ -61,6 +62,7 @@ function freshRefs(): EngineRefs {
     lastBeepSecond: -1,
     announced30: false,
     fanAboveSince: null,
+    powerBuffer: [],
     finalized: false,
   };
 }
@@ -249,6 +251,17 @@ export function useSessionEngine(): void {
         power = state.controlMode === 'erg' ? state.targetPower : Math.max(80, Math.round(state.targetPower * 0.6));
         simulatedPower = true;
       }
+
+      // Suavizado configurable de la potencia mostrada (no afecta a la física,
+      // a NP ni a las muestras guardadas).
+      const smoothingSec = Math.max(0, settings.powerSmoothingSec ?? 3);
+      r.powerBuffer.push({ t: now, p: power });
+      const cutoff = now - smoothingSec * 1000;
+      while (r.powerBuffer.length && r.powerBuffer[0].t < cutoff) r.powerBuffer.shift();
+      const smoothedPower =
+        smoothingSec <= 0
+          ? Math.round(power)
+          : Math.round(r.powerBuffer.reduce((acc, item) => acc + item.p, 0) / r.powerBuffer.length);
 
       /* ---------------- Pendiente efectiva ---------------- */
       let routeGrade = 0;
@@ -443,6 +456,7 @@ export function useSessionEngine(): void {
         distance,
         speed: smoothedSpeed,
         power: Math.round(power),
+        smoothedPower,
         cadence: Math.round(cadence),
         heartRate: Math.round(heartRate),
         grade: Math.round(effectiveGrade * 10) / 10,

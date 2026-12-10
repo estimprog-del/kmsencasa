@@ -152,6 +152,13 @@ function GeneralTab() {
               <option value={1200}>Cada 20 minutos</option>
             </Select>
           </Field>
+          <Field label="Suavizado de potencia" hint="Sólo afecta al HUD">
+            <Select value={settings.powerSmoothingSec} onChange={e => update({ powerSmoothingSec: Number(e.target.value) })}>
+              <option value={0}>Instantánea</option>
+              <option value={3}>Media de 3 s</option>
+              <option value={10}>Media de 10 s</option>
+            </Select>
+          </Field>
           <Field label="Escala de la interfaz" hint="Para TV o monitores grandes">
             <Select value={settings.uiScale} onChange={e => update({ uiScale: Number(e.target.value) })}>
               <option value={1}>Normal (100%)</option>

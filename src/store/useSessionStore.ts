@@ -37,6 +37,7 @@ interface SessionState {
   distance: number;
   speed: number;
   power: number;
+  smoothedPower: number;
   cadence: number;
   heartRate: number;
   grade: number;
@@ -123,6 +124,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
   distance: 0,
   speed: 0,
   power: 0,
+  smoothedPower: 0,
   cadence: 0,
   heartRate: 0,
   grade: 0,
@@ -188,6 +190,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
       distance: 0,
       speed: 0,
       power: 0,
+      smoothedPower: 0,
       cadence: 0,
       heartRate: 0,
       grade: 0,

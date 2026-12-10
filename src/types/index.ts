@@ -288,6 +288,8 @@ export interface AppSettings {
   powerMatchEnabled: boolean;
   autoLapEverySec: number;
   theme: 'dark';
+  /** Suavizado de la potencia mostrada en el HUD (0, 3 o 10 s). */
+  powerSmoothingSec: number;
   /** Escala de la interfaz (1 = normal; útil en TV o pantallas grandes). */
   uiScale: number;
 }
