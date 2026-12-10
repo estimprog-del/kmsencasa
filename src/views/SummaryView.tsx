@@ -95,10 +95,10 @@ export function SummaryView() {
           <p className="mt-0.5 text-[11px] text-slate-500">{formatDateTime(summary.date)} · guardada en tu historial local</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" onClick={() => downloadSession(summary, 'tcx')}>
+          <Button size="sm" onClick={() => void downloadSession(summary, 'tcx')}>
             <FileDown size={13} /> TCX
           </Button>
-          <Button size="sm" onClick={() => downloadSession(summary, 'fit')}>
+          <Button size="sm" onClick={() => void downloadSession(summary, 'fit')}>
             <Download size={13} /> FIT
           </Button>
           <Button size="sm" variant="primary" onClick={repeat}>

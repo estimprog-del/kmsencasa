@@ -36,10 +36,10 @@ export function HistoryView() {
             <ArrowLeft size={13} /> Volver al historial
           </button>
           <div className="flex gap-2">
-            <Button size="sm" onClick={() => downloadSession(selected, 'tcx')}>
+            <Button size="sm" onClick={() => void downloadSession(selected, 'tcx')}>
               <FileDown size={13} /> TCX
             </Button>
-            <Button size="sm" onClick={() => downloadSession(selected, 'fit')}>
+            <Button size="sm" onClick={() => void downloadSession(selected, 'fit')}>
               <Download size={13} /> FIT
             </Button>
             {confirmDelete ? (

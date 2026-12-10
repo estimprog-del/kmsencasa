@@ -67,7 +67,7 @@ import {
   type DriveFile,
 } from '@/services/drive/googleDrive';
 import { applyBackupPayload, currentBackupPayload, type BackupScope } from '@/services/backup/backupData';
-import { downloadBlob, formatDate, readFileAsText } from '@/lib/utils';
+import { formatDate, readFileAsText, saveBlob } from '@/lib/utils';
 import type { SettingsSection } from '@/types';
 
 type Tab = SettingsSection;
@@ -490,8 +490,13 @@ function DataTab() {
     setBusy('export');
     try {
       const encrypted = await encryptBackup(await currentBackupPayload(backupScope), pass);
-      downloadBlob(backupBlob(encrypted), `kmsencasa-${backupScope}-${new Date().toISOString().slice(0, 10)}.kmscasa`);
-      toast('Backup cifrado exportado', 'success');
+      const saved = await saveBlob(
+        backupBlob(encrypted),
+        `kmsencasa-${backupScope}-${new Date().toISOString().slice(0, 10)}.kmscasa`,
+        'Backup cifrado de KmsEnCasa',
+      );
+      if (saved === 'cancelled') return;
+      toast(saved === 'picker' ? 'Backup cifrado guardado' : 'Backup cifrado descargado', 'success');
     } catch (err) {
       toast((err as Error).message, 'error');
     } finally {

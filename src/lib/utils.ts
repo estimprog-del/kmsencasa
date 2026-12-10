@@ -122,10 +122,66 @@ export function downloadBlob(blob: Blob, filename: string): void {
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
+  a.rel = 'noopener';
+  a.style.display = 'none';
   document.body.appendChild(a);
   a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  // No revocar demasiado pronto: algunos navegadores aún no han leído el blob.
+  window.setTimeout(() => {
+    a.remove();
+    URL.revokeObjectURL(url);
+  }, 60_000);
+}
+
+interface SaveFilePicker {
+  (options: {
+    suggestedName?: string;
+    types?: Array<{ description?: string; accept: Record<string, string[]> }>;
+  }): Promise<{
+    createWritable: () => Promise<{ write: (data: Blob) => Promise<void>; close: () => Promise<void> }>;
+  }>;
+}
+
+function saveFilePicker(): SaveFilePicker | null {
+  if (typeof window === 'undefined') return null;
+  const candidate = (window as unknown as { showSaveFilePicker?: SaveFilePicker }).showSaveFilePicker;
+  return typeof candidate === 'function' ? candidate.bind(window) : null;
+}
+
+/**
+ * Guarda un archivo en disco. Si el navegador soporta File System Access API
+ * (Chrome/Edge de escritorio) abre el diálogo "Guardar como" con el nombre
+ * correcto; si no, cae al método clásico de descarga.
+ */
+export async function saveBlob(
+  blob: Blob,
+  filename: string,
+  description = 'Archivo',
+): Promise<'picker' | 'download' | 'cancelled'> {
+  const picker = saveFilePicker();
+  if (picker && window.isSecureContext) {
+    const extension = filename.includes('.') ? `.${filename.split('.').pop()}` : '';
+    try {
+      const handle = await picker({
+        suggestedName: filename,
+        types: [
+          {
+            description,
+            accept: { [blob.type || 'application/octet-stream']: extension ? [extension] : [] },
+          },
+        ],
+      });
+      const writable = await handle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+      return 'picker';
+    } catch (err) {
+      if ((err as DOMException)?.name === 'AbortError') return 'cancelled';
+      // SecurityError (sin gesto de usuario), NotAllowedError…: descarga clásica.
+    }
+  }
+  downloadBlob(blob, filename);
+  return 'download';
 }
 
 export function readFileAsText(file: File): Promise<string> {
