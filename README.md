@@ -86,7 +86,7 @@ cp .env.example .env
 
 **Importante:** Vite incrusta las variables `VITE_*` en el JavaScript final del navegador. No son secretos de servidor: el Client ID y los IDs de AdSense son públicos, y una tile key debe restringirse por dominio/HTTP referrer en el proveedor. Nunca pongas un *client secret* en `.env`.
 
-El mapa por defecto usa CARTO Dark / OpenStreetMap y **no necesita API key**. Si usas un proveedor con key:
+El mapa por defecto usa OpenStreetMap con un filtro oscuro y **no necesita API key**. Si usas un proveedor con key:
 
 ```ini
 VITE_MAP_TILE_URL=https://tile.ejemplo.com/{z}/{x}/{y}.png?key={apiKey}

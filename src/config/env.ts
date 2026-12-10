@@ -25,16 +25,24 @@ export interface MapTileConfig {
   url: string;
   attribution: string;
   subdomains: string;
+  className?: string;
 }
 
 /**
- * Configuración de teselas del mapa. Por defecto CARTO Dark Matter sobre
- * OpenStreetMap, que no requiere API key. Si defines VITE_MAP_TILE_URL, se usa
+ * Configuración de teselas del mapa. Por defecto OpenStreetMap estándar con un
+ * filtro CSS oscuro (no requiere API key). Si defines VITE_MAP_TILE_URL se usa
  * esa plantilla y se sustituye {apiKey} por VITE_MAP_API_KEY.
  */
 export function mapTileConfig(): MapTileConfig {
-  const url = ENV.mapTileUrl || 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
-  const attribution = ENV.mapTileAttribution || '&copy; OpenStreetMap &copy; CARTO';
+  const custom = ENV.mapTileUrl;
+  const url = custom || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  const attribution = ENV.mapTileAttribution || '&copy; OpenStreetMap contributors';
   const resolved = url.replace(/\{apiKey\}|\{key\}/g, encodeURIComponent(ENV.mapApiKey));
-  return { url: resolved, attribution, subdomains: 'abcd' };
+  return {
+    url: resolved,
+    attribution,
+    subdomains: 'abcd',
+    // Sólo oscurecemos las teselas claras de OSM por defecto.
+    className: custom ? undefined : 'map-tiles-dark',
+  };
 }

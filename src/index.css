@@ -123,6 +123,10 @@
   background: #0b0f16;
   font-family: inherit;
 }
+/* OSM sirve teselas claras: las invertimos para el cockpit oscuro. */
+.map-tiles-dark {
+  filter: invert(1) hue-rotate(180deg) brightness(0.86) contrast(0.92) saturate(0.55);
+}
 .leaflet-control-attribution {
   background: rgba(7, 10, 15, 0.7) !important;
   color: #64748b !important;

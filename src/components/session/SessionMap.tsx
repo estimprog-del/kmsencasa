@@ -40,6 +40,7 @@ export function SessionMap({
     L.tileLayer(tiles.url, {
       attribution: tiles.attribution,
       subdomains: tiles.subdomains,
+      className: tiles.className,
       maxZoom: 20,
     }).addTo(map);
     const latlngs = route.points.map(p => [p.lat, p.lng] as L.LatLngTuple);

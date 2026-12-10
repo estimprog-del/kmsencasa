@@ -138,10 +138,10 @@ export function LegalView() {
                 procesa logs técnicos (IP, user-agent) por su cuenta y según sus propias políticas de privacidad y seguridad.
               </li>
               <li>
-                <strong>Mapas y vídeo (sólo cuando los usas):</strong> al abrir el mapa se solicitan teselas a CARTO/OpenStreetMap
-                y, si pegas una URL de YouTube, se carga la IFrame Player API de YouTube para reproducir el vídeo. Estos
-                terceros reciben la petición técnica con tu IP, como cualquier recurso web. Base jurídica: funcionalidad
-                solicitada por ti.
+                <strong>Mapas y vídeo (sólo cuando los usas):</strong> al abrir el mapa se solicitan teselas a OpenStreetMap (o al
+                proveedor que configures) y, si pegas una URL de YouTube, se carga la IFrame Player API de YouTube para
+                reproducir el vídeo. Estos terceros reciben la petición técnica con tu IP, como cualquier recurso web. Base
+                jurídica: funcionalidad solicitada por ti.
               </li>
               <li>
                 <strong>Bluetooth (Web Bluetooth):</strong> los datos de sensores se procesan localmente en tu navegador. No se
