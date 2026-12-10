@@ -41,6 +41,15 @@ export function Footer() {
             <ShieldCheck size={11} /> Privacidad y cookies
           </button>
           <span className="hidden text-slate-700 sm:inline">·</span>
+          <button
+            onClick={() => {
+              window.location.hash = '/legal/terms';
+            }}
+            className="hover:text-slate-400"
+          >
+            Términos del servicio
+          </button>
+          <span className="hidden text-slate-700 sm:inline">·</span>
           <span>Datos 100% locales · sin cuentas</span>
         </div>
       </div>

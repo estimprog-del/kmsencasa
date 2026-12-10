@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Cookie, FileText, Lock, Scale, ShieldCheck } from 'lucide-react';
 import { Badge, Button, Card, SectionTitle } from '@/components/ui';
 import { APP } from '@/config/app';
@@ -6,6 +6,15 @@ import { useAppStore } from '@/store/useAppStore';
 import { useConsentStore } from '@/store/useConsentStore';
 
 type LegalTab = 'privacy' | 'cookies' | 'notice' | 'terms';
+
+const TAB_IDS: LegalTab[] = ['privacy', 'cookies', 'notice', 'terms'];
+
+/** Enlaces públicos: #/legal/terms, #/legal/privacy, #/legal/cookies, #/legal/notice. */
+function tabFromHash(): LegalTab {
+  if (typeof window === 'undefined') return 'privacy';
+  const candidate = window.location.hash.replace(/^#\/?/, '').split('/')[1] as LegalTab | undefined;
+  return candidate && TAB_IDS.includes(candidate) ? candidate : 'privacy';
+}
 
 const TABS: Array<{ id: LegalTab; label: string; icon: typeof ShieldCheck }> = [
   { id: 'privacy', label: 'Privacidad', icon: ShieldCheck },
@@ -25,9 +34,21 @@ const UL = ({ children }: { children: React.ReactNode }) => (
 );
 
 export function LegalView() {
-  const [tab, setTab] = useState<LegalTab>('privacy');
+  const [tab, setTab] = useState<LegalTab>(tabFromHash);
   const openModal = useAppStore(s => s.openModal);
   const consent = useConsentStore(s => s.consent);
+
+  useEffect(() => {
+    const onHash = () => setTab(tabFromHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  const changeTab = (next: LegalTab) => {
+    setTab(next);
+    // URL pública compartible sin recargar ni disparar hashchange.
+    window.history.replaceState(null, '', `#/legal/${next}`);
+  };
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
@@ -54,7 +75,7 @@ export function LegalView() {
           return (
             <button
               key={t.id}
-              onClick={() => setTab(t.id)}
+              onClick={() => changeTab(t.id)}
               className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium ${
                 tab === t.id ? 'border-accent/40 bg-accent/10 text-accent-soft' : 'border-cockpit-700 bg-cockpit-850 text-slate-400'
               }`}

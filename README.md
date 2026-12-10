@@ -132,6 +132,11 @@ Web Bluetooth sólo está disponible en algunos navegadores y siempre con **HTTP
 
 Todos los datos de entrenamiento viven en IndexedDB del navegador. No hay cuentas ni servidores propios. Los backups están cifrados en el navegador antes de salir (si decides subirlos a Drive). Consulta la política completa en la app: **Privacidad y legal**.
 
+- Privacidad: https://estimprog-del.github.io/kmsencasa/#/legal/privacy
+- Cookies: https://estimprog-del.github.io/kmsencasa/#/legal/cookies
+- Aviso legal: https://estimprog-del.github.io/kmsencasa/#/legal/notice
+- Términos del servicio: https://estimprog-del.github.io/kmsencasa/#/legal/terms
+
 ## Estructura
 
 ```
