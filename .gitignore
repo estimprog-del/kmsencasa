@@ -5,6 +5,10 @@ dist-ssr
 .DS_Store
 .smoke
 .playwright-mcp
+# Variables de entorno locales: nunca subir claves al repositorio
+.env
+.env.*
+!.env.example
 .vscode/*
 !.vscode/extensions.json
 .idea

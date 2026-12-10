@@ -1,0 +1,40 @@
+/**
+ * Variables de entorno de Vite (.env, ignorado por git).
+ *
+ * Ojo: cualquier variable VITE_* se incrusta en el bundle del navegador. Son
+ * claves públicas (Client ID, AdSense, tile key restringida por dominio), no
+ * secretos de servidor. Nunca pongas aquí un client secret.
+ */
+const raw = import.meta.env;
+
+function value(key: string): string {
+  const candidate = raw[key as keyof ImportMetaEnv];
+  return typeof candidate === 'string' ? candidate.trim() : '';
+}
+
+export const ENV = {
+  googleClientId: value('VITE_GOOGLE_CLIENT_ID'),
+  adsenseClientId: value('VITE_ADSENSE_CLIENT_ID'),
+  adsenseSlotId: value('VITE_ADSENSE_SLOT_ID'),
+  mapTileUrl: value('VITE_MAP_TILE_URL'),
+  mapTileAttribution: value('VITE_MAP_TILE_ATTRIBUTION'),
+  mapApiKey: value('VITE_MAP_API_KEY'),
+};
+
+export interface MapTileConfig {
+  url: string;
+  attribution: string;
+  subdomains: string;
+}
+
+/**
+ * Configuración de teselas del mapa. Por defecto CARTO Dark Matter sobre
+ * OpenStreetMap, que no requiere API key. Si defines VITE_MAP_TILE_URL, se usa
+ * esa plantilla y se sustituye {apiKey} por VITE_MAP_API_KEY.
+ */
+export function mapTileConfig(): MapTileConfig {
+  const url = ENV.mapTileUrl || 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+  const attribution = ENV.mapTileAttribution || '&copy; OpenStreetMap &copy; CARTO';
+  const resolved = url.replace(/\{apiKey\}|\{key\}/g, encodeURIComponent(ENV.mapApiKey));
+  return { url: resolved, attribution, subdomains: 'abcd' };
+}

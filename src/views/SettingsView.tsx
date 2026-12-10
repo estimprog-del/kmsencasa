@@ -46,6 +46,7 @@ import { useSessionStore } from '@/store/useSessionStore';
 import { AutosavePill } from '@/components/ui/AutosavePill';
 import { beep, ensureAudio, speak } from '@/lib/audio';
 import { APP, DEFAULT_GEAR_CONFIG } from '@/config/app';
+import { ENV } from '@/config/env';
 import { buildGears } from '@/lib/gears';
 import { powerMatch } from '@/services/ble/powermatch';
 import { connectFanBle, fanBleConnected } from '@/services/ble/fan';
@@ -532,13 +533,14 @@ function DataTab() {
   };
 
   const signIn = async () => {
-    if (!settings.googleClientId.trim()) {
-      toast('Añade primero tu Google Client ID.', 'warning');
+    const clientId = settings.googleClientId.trim() || ENV.googleClientId;
+    if (!clientId) {
+      toast('Añade primero tu Google Client ID (en .env o en este campo).', 'warning');
       return;
     }
     setBusy('signin');
     try {
-      const token = await signInWithGoogle(settings.googleClientId.trim());
+      const token = await signInWithGoogle(clientId);
       setDriveToken(token);
       await refreshDrive(token);
       toast('Sesión de Google iniciada', 'success');
@@ -676,13 +678,19 @@ function DataTab() {
             icon={<Cloud size={16} />}
             tip="Sólo se sube el backup ya cifrado. El scope drive.file limita el acceso a la carpeta que crea la app y el token vive en memoria."
           />
-          <Field label="Google Client ID" hint="Sólo se guarda en este navegador.">
-            <TextInput
-              value={settings.googleClientId}
-              onChange={e => update({ googleClientId: e.target.value })}
-              placeholder="1234567890-abc.apps.googleusercontent.com"
-            />
-          </Field>
+          {ENV.googleClientId ? (
+            <div className="flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 text-[11px] text-slate-400">
+              <Badge tone="success">.env</Badge> Google Client ID configurado por el desarrollador.
+            </div>
+          ) : (
+            <Field label="Google Client ID" hint="Sólo se guarda en este navegador.">
+              <TextInput
+                value={settings.googleClientId}
+                onChange={e => update({ googleClientId: e.target.value })}
+                placeholder="1234567890-abc.apps.googleusercontent.com"
+              />
+            </Field>
+          )}
           <div className="mt-2 flex flex-wrap gap-2">
             {driveToken ? (
               <>
@@ -810,12 +818,24 @@ function PrivacyTab() {
           tip="Los IDs se guardan localmente. Los anuncios sólo aparecen en Inicio y en el resumen post-sesión, nunca durante el entrenamiento."
         />
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="data-ad-client" hint="ca-pub-XXXXXXXXXXXXXXXX">
-            <TextInput value={settings.adsenseClientId} onChange={e => update({ adsenseClientId: e.target.value })} placeholder="ca-pub-…" />
-          </Field>
-          <Field label="data-ad-slot" hint="ID del bloque de anuncios">
-            <TextInput value={settings.adsenseSlotId} onChange={e => update({ adsenseSlotId: e.target.value })} placeholder="1234567890" />
-          </Field>
+          {ENV.adsenseClientId ? (
+            <div className="flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 text-[11px] text-slate-400">
+              <Badge tone="success">.env</Badge> data-ad-client configurado.
+            </div>
+          ) : (
+            <Field label="data-ad-client" hint="ca-pub-XXXXXXXXXXXXXXXX">
+              <TextInput value={settings.adsenseClientId} onChange={e => update({ adsenseClientId: e.target.value })} placeholder="ca-pub-…" />
+            </Field>
+          )}
+          {ENV.adsenseSlotId ? (
+            <div className="flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 text-[11px] text-slate-400">
+              <Badge tone="success">.env</Badge> data-ad-slot configurado.
+            </div>
+          ) : (
+            <Field label="data-ad-slot" hint="ID del bloque de anuncios">
+              <TextInput value={settings.adsenseSlotId} onChange={e => update({ adsenseSlotId: e.target.value })} placeholder="1234567890" />
+            </Field>
+          )}
         </div>
         <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
           Los anuncios se muestran únicamente en el inicio y en el resumen posterior a la sesión, nunca durante el

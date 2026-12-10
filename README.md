@@ -67,6 +67,35 @@ Pasos:
 
 También puedes publicar manualmente con `npm run build` y subir `dist/` a cualquier hosting estático.
 
+## Variables de entorno (.env)
+
+Copia `.env.example` a `.env` en la raíz. **`.env` está en `.gitignore` y nunca se sube al repositorio.**
+
+```bash
+cp .env.example .env
+```
+
+| Variable | Uso |
+| --- | --- |
+| `VITE_GOOGLE_CLIENT_ID` | Client ID de Google Identity Services / Drive (`drive.file`). |
+| `VITE_ADSENSE_CLIENT_ID` | `data-ad-client` de AdSense (`ca-pub-…`). |
+| `VITE_ADSENSE_SLOT_ID` | `data-ad-slot` del bloque de anuncios. |
+| `VITE_MAP_TILE_URL` | Plantilla de teselas del mapa (opcional). Admite `{z}`, `{x}`, `{y}`, `{s}`, `{r}` y `{apiKey}`. |
+| `VITE_MAP_TILE_ATTRIBUTION` | Atribución del proveedor de teselas. |
+| `VITE_MAP_API_KEY` | API key del mapa, sustituida en `{apiKey}`. |
+
+**Importante:** Vite incrusta las variables `VITE_*` en el JavaScript final del navegador. No son secretos de servidor: el Client ID y los IDs de AdSense son públicos, y una tile key debe restringirse por dominio/HTTP referrer en el proveedor. Nunca pongas un *client secret* en `.env`.
+
+El mapa por defecto usa CARTO Dark / OpenStreetMap y **no necesita API key**. Si usas un proveedor con key:
+
+```ini
+VITE_MAP_TILE_URL=https://tile.ejemplo.com/{z}/{x}/{y}.png?key={apiKey}
+VITE_MAP_TILE_ATTRIBUTION=© Ejemplo Maps
+VITE_MAP_API_KEY=tu_key_publica
+```
+
+Para la versión publicada en GitHub Pages puedes definir estas mismas variables como **Repository variables** (`Settings → Secrets and variables → Actions → Variables`) y el workflow genera el `.env` durante el build. Si no, el Client ID se puede pegar una vez en la propia app (se guarda en ese navegador).
+
 ## Hardware y navegador
 
 Web Bluetooth sólo está disponible en algunos navegadores y siempre con **HTTPS** o `localhost`:
@@ -90,8 +119,8 @@ Web Bluetooth sólo está disponible en algunos navegadores y siempre con **HTTP
 
 ## Configuración opcional
 
-- **Google Drive**: crea un Client ID de OAuth en Google Cloud, activa la Drive API y añade tu origen a los orígenes autorizados. Guía paso a paso dentro de la app (Ajustes → Datos y backup → Cómo configurarlo).
-- **AdSense**: introduce `data-ad-client` y `data-ad-slot` en Ajustes → Privacidad y anuncios, o edita `src/config/ads.ts`. Sin IDs se muestra un contenedor discreto.
+- **Google Drive**: crea un Client ID de OAuth en Google Cloud, activa la Drive API y añade tu origen a los orígenes autorizados. Guárdalo en `.env` (`VITE_GOOGLE_CLIENT_ID`). Guía paso a paso dentro de la app (Ajustes → Datos y backup → Cómo configurarlo).
+- **AdSense**: define `VITE_ADSENSE_CLIENT_ID` y `VITE_ADSENSE_SLOT_ID` en `.env` (o edítalos en Ajustes → Privacidad y anuncios / `src/config/ads.ts`). Sin IDs no se muestra ningún contenedor.
 - **Contador de visitas**: Abacus (`https://abacus.jasoncameron.dev`). Si la API no responde, el pie simplemente no muestra el contador.
 - **Ventilador inteligente**: webhook HTTPS (Home Assistant, enchufe WiFi) y/o un GATT genérico BLE configurable.
 

@@ -45,8 +45,15 @@ export function GoogleHelpModal({ open, onClose }: { open: boolean; onClose: () 
       ),
     },
     {
-      title: '5. Pégalo en Ajustes → Google Drive',
-      body: 'Guarda el Client ID en esta app y pulsa "Iniciar sesión con Google". El token de acceso vive sólo en memoria.',
+      title: '5. Configúralo en la app',
+      body: (
+        <>
+          Guarda el Client ID en el archivo <code className="rounded bg-cockpit-800 px-1">.env</code> como{' '}
+          <code className="rounded bg-cockpit-800 px-1">VITE_GOOGLE_CLIENT_ID</code> (recomendado, no se sube a GitHub) o
+          pégalo en Ajustes → Datos y backup. Después pulsa «Iniciar sesión con Google». El token de acceso vive sólo en
+          memoria.
+        </>
+      ),
     },
   ];
 

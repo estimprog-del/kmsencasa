@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { AD_CONFIG, AD_ALLOWED_VIEWS } from '@/config/ads';
+import { ENV } from '@/config/env';
 import { useConsentStore } from '@/store/useConsentStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { useAppStore } from '@/store/useAppStore';
@@ -18,8 +19,8 @@ export function AdBanner({ className = '' }: { className?: string }) {
   const pushed = useRef(false);
   const lastKey = useRef('');
 
-  const client = settings.adsenseClientId || AD_CONFIG.adClient;
-  const slot = settings.adsenseSlotId || AD_CONFIG.adSlot;
+  const client = settings.adsenseClientId || AD_CONFIG.adClient || ENV.adsenseClientId;
+  const slot = settings.adsenseSlotId || AD_CONFIG.adSlot || ENV.adsenseSlotId;
   const allowed =
     AD_CONFIG.enabled &&
     (AD_ALLOWED_VIEWS as readonly string[]).includes(view) &&

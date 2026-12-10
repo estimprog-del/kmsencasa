@@ -3,6 +3,7 @@ import L from 'leaflet';
 import { Crosshair } from 'lucide-react';
 import type { RouteData } from '@/types';
 import { positionAtDistance } from '@/lib/geo';
+import { mapTileConfig } from '@/config/env';
 import { cn } from '@/lib/utils';
 
 /** Mapa Leaflet con teselas oscuras, trazado de ruta, ciclista y fantasma. */
@@ -35,9 +36,10 @@ export function SessionMap({
     const container = containerRef.current;
     if (!container) return;
     const map = L.map(container, { zoomControl: true, attributionControl: true }).setView([route.points[0]?.lat ?? 0, route.points[0]?.lng ?? 0], zoom);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-      subdomains: 'abcd',
+    const tiles = mapTileConfig();
+    L.tileLayer(tiles.url, {
+      attribution: tiles.attribution,
+      subdomains: tiles.subdomains,
       maxZoom: 20,
     }).addTo(map);
     const latlngs = route.points.map(p => [p.lat, p.lng] as L.LatLngTuple);
