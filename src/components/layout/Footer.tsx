@@ -28,7 +28,7 @@ export function Footer() {
             <Mail size={11} /> {APP.email}
           </a>
           <a className="inline-flex items-center gap-1 hover:text-slate-400" href={APP.website} target="_blank" rel="noreferrer">
-            <Github size={11} /> github.io
+            <Github size={11} /> Web personal
           </a>
           {visits !== null ? (
             <span className="inline-flex items-center gap-1" title="Visitas anónimas (Abacus)">

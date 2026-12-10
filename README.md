@@ -5,7 +5,7 @@ Simulador y controlador de rodillos interactivos de ciclismo, 100 % en el navega
 - **App:** KmsEnCasa
 - **Autor:** estimprog
 - **Contacto:** estimprog@gmail.com
-- **Web:** https://estimprog-del.github.io
+- **Web:** https://estimprog-del.github.io/web-personal/
 - **Repositorio:** https://github.com/estimprog-del/kmsencasa
 
 ## Capturas

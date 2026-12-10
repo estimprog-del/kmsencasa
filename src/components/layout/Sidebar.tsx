@@ -72,7 +72,7 @@ export function Sidebar() {
         <div>v{APP.version} · {APP.developer}</div>
         <div>
           <a className="hover:text-slate-400" href={APP.website} target="_blank" rel="noreferrer">
-            github.io
+            Web personal
           </a>
         </div>
       </div>

@@ -281,7 +281,7 @@ export function LegalView() {
 
             <H2>Enlaces externos</H2>
             <P>
-              Enlaces a github.io, Google, jasoncameron.dev u otros sitios: no controlamos sus contenidos ni sus políticas.
+              Enlaces a la web del desarrollador, Google, jasoncameron.dev u otros sitios: no controlamos sus contenidos ni sus políticas.
               El acceso es responsabilidad del usuario.
             </P>
 
