@@ -16,7 +16,8 @@ import {
   remainingElevationGain,
 } from '@/lib/geo';
 import { buildGears, referenceDevelopment } from '@/lib/gears';
-import { gearGradeOffset, resistanceToGrade, shouldTriggerFan, speedForPower } from '@/lib/physics';
+import { gearGradeOffset, integrateSpeed, shouldTriggerFan, splitGrades } from '@/lib/physics';
+import { PHYSICS } from '@/config/app';
 import { ghostDistanceAtTime, ghostTimeAtDistance } from '@/lib/ghost';
 import { cancelSpeech, countdownBeep, ensureAudio, speak } from '@/lib/audio';
 import { installWakeLockReacquire, releaseWakeLock, requestWakeLock } from '@/lib/wakeLock';
@@ -332,8 +333,8 @@ export function useSessionEngine(): void {
           ? Math.round(power)
           : Math.round(r.powerBuffer.reduce((acc, item) => acc + item.p, 0) / r.powerBuffer.length);
 
-      /* ---------------- Pendiente efectiva ---------------- */
-      let routeGrade = 0;
+      /* ---------------- Pendiente ---------------- */
+      let routeGrade: number | null = null;
       let position: ReturnType<typeof positionAtDistance> | null = null;
       if (state.route) {
         position = positionAtDistance(state.route, state.distance);
@@ -343,21 +344,25 @@ export function useSessionEngine(): void {
       }
       const gears = buildGears(settings.gears);
       const gearOffset = gearGradeOffset(state.gearDevelopment, referenceDevelopment(gears));
-      const baseGrade = state.route
-        ? routeGrade
-        : state.controlMode === 'resistance'
-          ? resistanceToGrade(state.resistance)
-          : state.manualGrade;
-      const effectiveGrade = clamp(baseGrade + gearOffset, -15, 25);
+      // La velocidad mostrada usa la pendiente real; la marcha sólo añade
+      // resistencia al rodillo en simulación (ver splitGrades).
+      const { terrainGrade, trainerGrade } = splitGrades({
+        routeGrade,
+        controlMode: state.controlMode,
+        resistance: state.resistance,
+        manualGrade: state.manualGrade,
+        gearOffset,
+      });
 
       /* ---------------- Velocidad y distancia ---------------- */
       const totalMass = profile.weightKg + profile.bikeWeightKg;
-      const targetSpeed = speedForPower(power, effectiveGrade, {
+      // Inercia real: al dejar de pedalear en bajada se rueda (freewheeling)
+      // en vez de caer a 0, y en llano/subida la bici se va frenando.
+      const smoothedSpeed = integrateSpeed(state.speed, power, terrainGrade, dt, {
         totalMassKg: totalMass,
-        cda: 0.32,
-        crr: 0.005,
+        cda: PHYSICS.defaultCdA,
+        crr: PHYSICS.defaultCrr,
       });
-      const smoothedSpeed = targetSpeed + (state.speed - targetSpeed) * Math.exp(-dt / 3);
       let distance = state.distance + (smoothedSpeed / 3.6) * dt;
       if (state.route && distance > state.route.distance) distance = state.route.distance;
 
@@ -451,8 +456,8 @@ export function useSessionEngine(): void {
           mode: 'sim',
           grade: 0,
           windSpeed: 0,
-          rollingResistance: 0.005,
-          windResistance: 0.32,
+          rollingResistance: PHYSICS.defaultCrr,
+          windResistance: PHYSICS.defaultCdA,
         });
         r.lastControlMode = 'sim';
         r.lastSimGrade = 0;
@@ -468,7 +473,7 @@ export function useSessionEngine(): void {
             void bleManager.sendTrainer({ mode: 'erg', targetPower: adjusted });
           }
         } else if (state.controlMode === 'sim') {
-          const sentGrade = powerMatch.updateSimulation(effectiveGrade, trainerMetrics.power, externalForMatch, now);
+          const sentGrade = powerMatch.updateSimulation(trainerGrade, trainerMetrics.power, externalForMatch, now);
           if (modeChanged || gearChanged || Math.abs(sentGrade - r.lastSimGrade) >= 0.3 || now - r.lastSimAt > 3000) {
             r.lastSimAt = now;
             r.lastSimGrade = sentGrade;
@@ -476,8 +481,8 @@ export function useSessionEngine(): void {
               mode: 'sim',
               grade: sentGrade,
               windSpeed: 0,
-              rollingResistance: 0.005,
-              windResistance: 0.32,
+              rollingResistance: PHYSICS.defaultCrr,
+              windResistance: PHYSICS.defaultCdA,
             });
           }
         } else {
@@ -571,7 +576,7 @@ export function useSessionEngine(): void {
           cadence: Math.round(cadence),
           speed: Math.round(smoothedSpeed * 10) / 10,
           distance: Math.round(distance),
-          grade: Math.round(effectiveGrade * 10) / 10,
+          grade: Math.round(terrainGrade * 10) / 10,
           elevation: position?.ele ?? 0,
         };
         useSessionStore.getState().addSample(sample);
@@ -590,8 +595,8 @@ export function useSessionEngine(): void {
         smoothedPower,
         cadence: Math.round(cadence),
         heartRate: Math.round(heartRate),
-        grade: Math.round(effectiveGrade * 10) / 10,
-        routeGrade: Math.round(routeGrade * 10) / 10,
+        grade: Math.round(terrainGrade * 10) / 10,
+        routeGrade: Math.round((routeGrade ?? 0) * 10) / 10,
         routePosition: position,
         preview,
         simulatedPower,
@@ -651,6 +656,14 @@ export function launchSession(args: {
   if (args.mode === 'route' && !route) return false;
   if (args.mode === 'workout' && !workout) return false;
   ensureAudio();
+  // El peso del perfil alimenta la física: sin configurarlo la velocidad
+  // simulada se aleja de la realidad (sobre todo en bajadas y con ciclistas
+  // pesados). No cambiamos el perfil por defecto global; avisamos una vez.
+  if (!useProfileStore.getState().profile.configuredAt) {
+    useAppStore
+      .getState()
+      .toast('Configura tu peso y FTP en Perfil para que la velocidad y el esfuerzo simulados sean realistas.', 'info');
+  }
   const ghost = route ? library.ghostForRoute(route.id) : undefined;
   useSessionStore.getState().startSession({ mode: args.mode, route, workout, ghost });
   useAppStore.getState().setView('session');

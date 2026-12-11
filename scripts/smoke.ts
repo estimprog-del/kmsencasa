@@ -4,7 +4,7 @@ import { createSampleRoutes } from '../src/data/routes';
 import { sessionToFit } from '../src/services/export/fit';
 import { sessionToTcx } from '../src/services/export/tcx';
 import { encryptBackup, decryptBackup } from '../src/services/crypto/backup';
-import { speedForPower } from '../src/lib/physics';
+import { gearGradeOffset, integrateSpeed, speedForPower, splitGrades } from '../src/lib/physics';
 import { ghostTimeAtDistance, ghostDistanceAtTime } from '../src/lib/ghost';
 import { bestAveragePower, estimatedFtpFrom20Min } from '../src/lib/efforts';
 import { buildGears } from '../src/lib/gears';
@@ -13,6 +13,13 @@ import { parseCsc } from '../src/services/ble/power';
 import { parseErgMrc } from '../src/services/parsers/workoutFiles';
 import { blockTargetAt } from '../src/data/workouts';
 import type { BackupPayload, SessionRecord } from '../src/types';
+
+function check(condition: boolean, label: string, detail?: unknown): void {
+  if (condition) return;
+  console.error('FALLO:', label, detail ?? '');
+  process.exitCode = 1;
+  throw new Error(`Smoke check failed: ${label}`);
+}
 
 const samples = Array.from({ length: 120 }, (_, i) => ({
   t: i,
@@ -103,6 +110,48 @@ async function main() {
   }
 
   console.log('FÍSICA 200W al 5%:', speedForPower(200, 5, { totalMassKg: 81 }).toFixed(1), 'km/h');
+
+  /* ---------------- Física de sesión: peso, CdA, marchas y descensos ---------------- */
+  const rider = { totalMassKg: 120 + 9, cda: 0.4 };
+  const flat200 = speedForPower(200, 0, rider);
+  const climb200 = speedForPower(200, 5, rider);
+  const descent0 = speedForPower(0, -5, rider);
+  const uphill0 = speedForPower(0, 5, rider);
+  const light200 = speedForPower(200, 5, { totalMassKg: 81, cda: 0.4 });
+  console.log(
+    `FÍSICA 129 kg: 200W llano ${flat200.toFixed(1)} · 200W 5% ${climb200.toFixed(1)} · 0W -5% ${descent0.toFixed(1)} · 0W +5% ${uphill0.toFixed(1)} km/h`,
+  );
+  check(flat200 > climb200, 'llano más rápido que subida');
+  check(descent0 > 20, 'freewheeling: 0 W en bajada sigue rodando', descent0);
+  check(uphill0 === 0, '0 W en subida no avanza', uphill0);
+  check(climb200 < light200, 'a más peso, menos velocidad', { climb200, light200 });
+
+  const softGear = gearGradeOffset(3.1, 5.31);
+  const hardGear = gearGradeOffset(9.57, 5.31);
+  const simSoft = splitGrades({ routeGrade: 4, controlMode: 'sim', resistance: 30, manualGrade: 0, gearOffset: softGear });
+  const simHard = splitGrades({ routeGrade: 4, controlMode: 'sim', resistance: 30, manualGrade: 0, gearOffset: hardGear });
+  const erg = splitGrades({ routeGrade: null, controlMode: 'erg', resistance: 30, manualGrade: 5, gearOffset: hardGear });
+  const res = splitGrades({ routeGrade: null, controlMode: 'resistance', resistance: 30, manualGrade: 0, gearOffset: hardGear });
+  console.log(
+    `MARCHAS: offset ${softGear.toFixed(2)}%..${hardGear.toFixed(2)}% · rodillo sim ${simSoft.trainerGrade.toFixed(2)}%/${simHard.trainerGrade.toFixed(2)}% · mostrada ${simHard.terrainGrade}%`,
+  );
+  check(simSoft.terrainGrade === simHard.terrainGrade, 'la marcha no cambia la pendiente mostrada');
+  check(simSoft.trainerGrade < simHard.trainerGrade, 'la marcha sí cambia la resistencia en simulación');
+  check(erg.trainerGrade === erg.terrainGrade, 'ERG no recibe el offset de marcha');
+  check(res.trainerGrade === res.terrainGrade, 'resistencia no recibe el offset de marcha');
+
+  const coastFlat = integrateSpeed(30, 0, 0, 1, rider);
+  const coastDescent = integrateSpeed(20, 0, -6, 2, rider);
+  const coastClimb = integrateSpeed(15, 0, 6, 2, rider);
+  const equilibrium = speedForPower(200, 4, rider);
+  const afterInertia = integrateSpeed(equilibrium, 200, 4, 5, rider);
+  console.log(
+    `INERCIA: llano 30->${coastFlat.toFixed(1)} · bajada 20->${coastDescent.toFixed(1)} · subida 15->${coastClimb.toFixed(1)} · equilibrio ${equilibrium.toFixed(1)}->${afterInertia.toFixed(1)} km/h`,
+  );
+  check(coastFlat > 0 && coastFlat < 30, 'en llano sin pedalear se frena sin clavarse', coastFlat);
+  check(coastDescent > 20, 'en bajada sin pedalear se acelera', coastDescent);
+  check(coastClimb < 15, 'en subida sin pedalear se frena', coastClimb);
+  check(Math.abs(afterInertia - equilibrium) < 0.5, 'la inercia converge al equilibrio', { equilibrium, afterInertia });
   const ghost = [
     { t: 0, distance: 0 },
     { t: 60, distance: 500 },

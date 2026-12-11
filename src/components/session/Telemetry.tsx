@@ -175,7 +175,7 @@ export function SessionHud() {
         <p className="truncate text-xs text-slate-500">
           {simulatedPower
             ? 'Sin sensores conectados: se muestra una potencia simulada para que puedas probar la app.'
-            : `Fuente de potencia: ${powerSource} · Marcha ${gearIndex}/${gearCount} · Pendiente efectiva ${grade.toFixed(1)}%`}
+            : `Fuente de potencia: ${powerSource} · Marcha ${gearIndex}/${gearCount} · Pendiente ${grade.toFixed(1)}%`}
         </p>
       </div>
     </div>

@@ -21,12 +21,14 @@ export const DEFAULT_GEAR_CONFIG = {
 export const PHYSICS = {
   /** Densidad del aire kg/m3 (nivel del mar, 20 ºC). */
   airDensity: 1.225,
-  /** Coeficiente aerodinámico por defecto (posición en el manillar). */
-  defaultCdA: 0.32,
+  /** Coeficiente aerodinámico por defecto (ciclista erguido sobre la bici). */
+  defaultCdA: 0.4,
   /** Coeficiente de rodadura para asfalto. */
   defaultCrr: 0.005,
-  /** Inercia efectiva del sistema ciclista+bici (kg). */
+  /** Gravedad m/s2. */
   gravity: 9.8067,
+  /** Techo de velocidad mostrada (km/h) para descensos extremos. */
+  maxSpeedKmh: 100,
 } as const;
 
 export const SESSION = {
